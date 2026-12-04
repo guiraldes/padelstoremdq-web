@@ -7,6 +7,7 @@ import {
   whatsappLink,
   type Level,
   type Product,
+  isUsdDisplay,
 } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 import ProductCard from "@/components/ProductCard";
@@ -302,7 +303,7 @@ export default function Advisor() {
                             {formatARS(transferPrice(product.price))}
                           </p>
                           <p className="font-mono text-[8px] uppercase tracking-[0.1em] text-ivory/35">
-                            con transferencia
+                            {isUsdDisplay() ? "solo de contado" : "con transferencia"}
                           </p>
                         </div>
                         <Link

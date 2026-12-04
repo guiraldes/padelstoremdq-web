@@ -7,6 +7,7 @@ import {
   transferPrice,
   whatsappLink,
   WHATSAPP_NUMBER,
+  isUsdDisplay,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 
@@ -58,8 +59,12 @@ export default function CartDrawer() {
       "",
       lines,
       "",
-      `Subtotal de lista: ${formatARS(listTotal)}`,
-      `Total con 20% OFF por transferencia: ${formatARS(transferTotal)}`,
+      ...(isUsdDisplay()
+        ? [`Total de contado: ${formatARS(transferTotal)}`]
+        : [
+            `Subtotal de lista: ${formatARS(listTotal)}`,
+            `Total con 20% OFF por transferencia: ${formatARS(transferTotal)}`,
+          ]),
       delivery === "envio"
         ? "Entrega: envío a domicilio (a cotizar según código postal)"
         : "Entrega: retiro en Neuquén 491, Mar del Plata",
@@ -240,14 +245,18 @@ export default function CartDrawer() {
                   </ul>
 
                   <div className="mt-6 space-y-2 text-sm">
-                    <div className="flex justify-between text-ivory/55">
-                      <span>Subtotal de lista</span>
-                      <span>{formatARS(listTotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-gold">
-                      <span>Ahorro por transferencia (20%)</span>
-                      <span>-{formatARS(savings)}</span>
-                    </div>
+                    {isUsdDisplay() ? null : (
+                      <>
+                        <div className="flex justify-between text-ivory/55">
+                          <span>Subtotal de lista</span>
+                          <span>{formatARS(listTotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-gold">
+                          <span>Ahorro por transferencia (20%)</span>
+                          <span>-{formatARS(savings)}</span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between border-t border-ivory/10 pt-3">
                       <span className="font-display text-xl text-ivory">Total</span>
                       <span className="font-display text-2xl text-gold">
@@ -255,7 +264,9 @@ export default function CartDrawer() {
                       </span>
                     </div>
                     <p className="text-[11px] text-ivory/40">
-                      o 6 cuotas sin interés de {formatARS(installment(listTotal))}
+                      {isUsdDisplay()
+                        ? "Solo de contado."
+                        : `o 6 cuotas sin interés de ${formatARS(installment(listTotal))}`}
                     </p>
                     <p className="text-[11px] text-ivory/40">
                       Envío a calcular según tu código postal.

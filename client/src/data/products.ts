@@ -610,6 +610,9 @@ export const formatARS = (value: number) =>
         maximumFractionDigits: 0,
       }).format(value);
 
+/** true cuando el visitante eligió ver los precios en dólares (solo de contado, sin cuotas). */
+export const isUsdDisplay = () => displayCurrency === "USD";
+
 export const transferPrice = (price: number) => Math.round(price * 0.8);
 
 export const installment = (price: number, months = 6) =>

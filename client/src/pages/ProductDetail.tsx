@@ -33,6 +33,7 @@ import {
   transferPrice,
   whatsappLink,
   type Product,
+  isUsdDisplay,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { useCatalogLoaded, useProducts } from "@/data/catalog";
@@ -575,7 +576,9 @@ export default function ProductDetail() {
           <div className="mt-4 grid grid-cols-3 gap-3">
             {[
               { icon: Truck, label: "Envío nacional" },
-              { icon: CreditCard, label: "6 cuotas" },
+              isUsdDisplay()
+                ? { icon: CreditCard, label: "Contado" }
+                : { icon: CreditCard, label: "6 cuotas" },
               { icon: ShieldCheck, label: "Garantía" },
             ].map((item) => (
               <div
@@ -621,11 +624,16 @@ export default function ProductDetail() {
                     <p className="font-display text-[clamp(2.6rem,5vw,3.6rem)] leading-none text-gold">
                       {formatARS(transfer)}
                     </p>
-                    <p className="mt-2 text-sm text-ivory/45">
-                      <span className="line-through">{formatARS(product.price)}</span>{" "}
-                      <span className="text-gold">20% OFF por transferencia</span>
-                    </p>
+                    {isUsdDisplay() ? (
+                      <p className="mt-2 text-sm text-gold">Solo de contado</p>
+                    ) : (
+                      <p className="mt-2 text-sm text-ivory/45">
+                        <span className="line-through">{formatARS(product.price)}</span>{" "}
+                        <span className="text-gold">20% OFF por transferencia</span>
+                      </p>
+                    )}
                   </div>
+                  {isUsdDisplay() ? null : (
                   <div className="pb-1 text-right">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ivory/40">
                       o 6 cuotas sin interés
@@ -637,6 +645,7 @@ export default function ProductDetail() {
                       ahorrás {formatARS(savings)}
                     </p>
                   </div>
+                  )}
                 </div>
                 {product.priceUsd ? (
                   <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-ivory/40">

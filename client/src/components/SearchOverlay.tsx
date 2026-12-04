@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Search, X, ArrowUpRight } from "lucide-react";
-import { categories, formatARS, transferPrice } from "@/data/products";
+import { categories, formatARS, isUsdDisplay, transferPrice } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 
 type SearchOverlayProps = {
@@ -161,7 +161,7 @@ export default function SearchOverlay({ open, onClose }: SearchOverlayProps) {
                           : formatARS(transferPrice(product.price))}
                       </p>
                       <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-ivory/40">
-                        {product.priceOnRequest ? "precio y disponibilidad" : "transferencia"}
+                        {product.priceOnRequest ? "precio y disponibilidad" : isUsdDisplay() ? "contado" : "transferencia"}
                       </p>
                     </div>
                   </Link>

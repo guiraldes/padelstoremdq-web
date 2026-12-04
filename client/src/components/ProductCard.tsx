@@ -7,6 +7,7 @@ import {
   transferPrice,
   whatsappLink,
   type Product,
+  isUsdDisplay,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 
@@ -212,19 +213,25 @@ export default function ProductCard({ product }: { product: Product }) {
                 {formatARS(transferPrice(product.price))}
               </p>
               <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/45 sm:text-[10px]">
-                con transferencia
+                {isUsdDisplay() ? "solo de contado" : "con transferencia"}
               </p>
               <div className="mt-3 flex items-end justify-between gap-2">
-                <p className="text-[10px] leading-snug text-ivory/40 sm:text-[11px]">
-                  <span className="line-through">{formatARS(product.price)}</span>
-                  {!soldOut ? (
-                    <>
-                      {" · "}6 cuotas de {formatARS(installment(product.price))}
-                    </>
-                  ) : (
-                    <> · reponiendo stock</>
-                  )}
-                </p>
+                {isUsdDisplay() ? (
+                  <p className="text-[10px] leading-snug text-ivory/40 sm:text-[11px]">
+                    {soldOut ? "reponiendo stock" : null}
+                  </p>
+                ) : (
+                  <p className="text-[10px] leading-snug text-ivory/40 sm:text-[11px]">
+                    <span className="line-through">{formatARS(product.price)}</span>
+                    {!soldOut ? (
+                      <>
+                        {" · "}6 cuotas de {formatARS(installment(product.price))}
+                      </>
+                    ) : (
+                      <> · reponiendo stock</>
+                    )}
+                  </p>
+                )}
                 {!soldOut ? (
                   product.sizes?.length || product.colors?.length ? (
                     <Link
