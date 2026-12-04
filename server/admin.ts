@@ -5,6 +5,7 @@ import { getDb } from "./db";
 import {
   productImages,
   products,
+  siteSettings,
   type ProductColorVariant,
   type ProductRow,
   type ProductSizeGuide,
@@ -16,6 +17,7 @@ import {
   getOfficialUsdRate,
   type OfficialExchangeRate,
 } from "./bcra";
+import { buildReport, reportToPdf, reportToXlsx, type ReportFilter } from "./reports";
 
 const COOKIE = "psm_admin";
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
@@ -47,6 +49,49 @@ type PublicProduct = {
   specs: { label: string; value: string }[];
   featured?: boolean;
 };
+
+function adminUser() {
+  return process.env.ADMIN_USER?.trim() || "admin";
+}
+
+function safeEqual(provided: string, expected: string) {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Cinta animada de la parte superior del sitio. Arranca pausada. */
+export const DEFAULT_TICKER = {
+  enabled: false,
+  items: [
+    "20% OFF pagando por transferencia",
+    "6 cuotas sin interés",
+    "Envíos a todo el país",
+    "Retiro en Neuquén 491, Mar del Plata",
+  ],
+};
+
+type TickerSettings = typeof DEFAULT_TICKER;
+
+function parseTicker(value: unknown): TickerSettings {
+  if (!value || typeof value !== "object") return DEFAULT_TICKER;
+  const obj = value as Record<string, unknown>;
+  const items = Array.isArray(obj.items)
+    ? obj.items.map((item) => String(item ?? "").trim()).filter(Boolean).slice(0, 12)
+    : DEFAULT_TICKER.items;
+  return { enabled: Boolean(obj.enabled) && items.length > 0, items };
+}
+
+async function readTicker(): Promise<TickerSettings> {
+  const db = await getDb();
+  if (!db) return DEFAULT_TICKER;
+  try {
+    const [row] = await db.select().from(siteSettings).where(eq(siteSettings.key, "ticker")).limit(1);
+    return row ? parseTicker(row.value) : DEFAULT_TICKER;
+  } catch {
+    return DEFAULT_TICKER;
+  }
+}
 
 function adminPassword() {
   const value = process.env.ADMIN_PASSWORD?.trim();
@@ -319,6 +364,10 @@ function normalizeProduct(
     priceUsd: formatUsdDecimal(priceUsd),
     priceUpdatedRate: formatUsdDecimal(priceUpdatedRate),
     priceOnRequest,
+    costUsd:
+      body.costUsd === undefined
+        ? (fallback?.costUsd ?? null)
+        : formatUsdDecimal(toPositiveDecimal(body.costUsd)),
     stock: Math.max(0, toNumber(body.stock, fallback?.stock ?? 0)),
     badge:
       body.badge === undefined
@@ -513,13 +562,11 @@ export function createAdminRouter() {
       res.status(500).json({ error: "Falta configurar la contraseña de administrador." });
       return;
     }
-    const provided = String(req.body?.password ?? "");
-    const a = Buffer.from(provided);
-    const b = Buffer.from(expected);
-    const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
-    if (!ok) {
+    const userOk = safeEqual(String(req.body?.username ?? "").trim().toLowerCase(), adminUser().toLowerCase());
+    const passOk = safeEqual(String(req.body?.password ?? ""), expected);
+    if (!userOk || !passOk) {
       registerFailure(ip);
-      res.status(401).json({ error: "Contraseña incorrecta" });
+      res.status(401).json({ error: "Usuario o contraseña incorrectos" });
       return;
     }
     attempts.delete(ip);
@@ -566,6 +613,7 @@ export function createAdminRouter() {
         ...row,
         price: resolveDynamicArsPrice(row, exchangeRate.rate),
         priceUsd: toPositiveDecimal(row.priceUsd),
+        costUsd: toPositiveDecimal(row.costUsd),
         images: byProduct.get(row.id) ?? [],
       })),
     });
@@ -702,6 +750,76 @@ export function createAdminRouter() {
     }
     await db.delete(productImages).where(eq(productImages.id, Number(req.params.id)));
     res.json({ ok: true });
+  });
+
+  router.get("/public/settings", async (_req, res) => {
+    res.set("Cache-Control", "public, max-age=60");
+    res.json({ ticker: await readTicker() });
+  });
+
+  router.get("/admin/settings", requireAdmin, async (_req, res) => {
+    res.json({ ticker: await readTicker() });
+  });
+
+  router.put("/admin/settings/ticker", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const ticker = parseTicker(req.body);
+    try {
+      await db
+        .insert(siteSettings)
+        .values({ key: "ticker", value: ticker })
+        .onDuplicateKeyUpdate({ set: { value: ticker } });
+      res.json({ ok: true, ticker });
+    } catch {
+      res.status(500).json({ error: "No se pudo guardar" });
+    }
+  });
+
+  router.get("/admin/reports/:format", requireAdmin, async (req, res) => {
+    const format = req.params.format;
+    if (format !== "xlsx" && format !== "pdf") {
+      res.status(404).json({ error: "Formato inválido" });
+      return;
+    }
+    const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const raw = String(req.query.filtro ?? "todos");
+    const filter: ReportFilter = raw === "con-stock" || raw === "sin-stock" ? raw : "todos";
+    const category = String(req.query.categoria ?? "todas");
+    const rows = await db.select().from(products).orderBy(asc(products.category), asc(products.sortOrder), asc(products.id));
+    const report = buildReport(
+      rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        brand: row.brand,
+        category: row.category,
+        stock: row.stock,
+        active: row.active,
+        priceOnRequest: row.priceOnRequest,
+        priceArs: resolveDynamicArsPrice(row, exchangeRate.rate),
+        priceUsd: toPositiveDecimal(row.priceUsd),
+        costUsd: toPositiveDecimal(row.costUsd),
+      })),
+      { filter, category, rate: exchangeRate.rate },
+    );
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = `informe-stock-${filter}-${stamp}`;
+    if (format === "xlsx") {
+      res.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.set("Content-Disposition", `attachment; filename="${name}.xlsx"`);
+      res.send(reportToXlsx(report));
+    } else {
+      res.set("Content-Type", "application/pdf");
+      res.set("Content-Disposition", `attachment; filename="${name}.pdf"`);
+      res.send(reportToPdf(report));
+    }
   });
 
   return router;

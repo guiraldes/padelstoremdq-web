@@ -14,12 +14,24 @@ const navItems = [
   { href: "/nosotros", label: "Nosotros" },
 ];
 
-const ticker = [
-  "20% OFF pagando por transferencia",
-  "6 cuotas sin interés",
-  "Envíos a todo el país",
-  "Retiro en Neuquén 491, Mar del Plata",
-];
+/** Mensajes de la cinta superior: se editan y se pausan desde el panel (/admin → Sitio). */
+function useTicker() {
+  const [items, setItems] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/public/settings")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { ticker?: { enabled?: boolean; items?: string[] } } | null) => {
+        if (!alive || !data?.ticker?.enabled) return;
+        setItems((data.ticker.items ?? []).filter(Boolean));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return items;
+}
 
 export default function Header() {
   const [location] = useLocation();
@@ -29,6 +41,7 @@ export default function Header() {
   const { count, openCart } = useCart();
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const ticker = useTicker();
 
   useEffect(() => {
     setOpen(false);
@@ -53,6 +66,7 @@ export default function Header() {
 
   return (
     <>
+      {ticker.length ? (
       <div className="relative z-50 overflow-hidden border-b border-ivory/10 bg-ink text-[10px] uppercase tracking-[0.2em] text-gold/90">
         <div className="flex w-max animate-marquee items-center gap-10 py-2 pl-4">
           {[...ticker, ...ticker, ...ticker, ...ticker].map((item, i) => (
@@ -63,6 +77,7 @@ export default function Header() {
           ))}
         </div>
       </div>
+      ) : null}
 
       <header
         className={`sticky top-0 z-50 border-b transition-all duration-500 ${

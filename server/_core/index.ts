@@ -3,11 +3,13 @@ import express from "express";
 import { createServer } from "http";
 import { createAdminRouter } from "../admin";
 import { importBackupIfEmpty } from "../importBackup";
+import { ensureSchema } from "../migrations";
 import { downloadExternalImages } from "../downloadImages";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
   await importBackupIfEmpty().catch(error => console.error("[backup] Falló la importación:", error));
+  await ensureSchema().catch(error => console.error("[esquema] No se pudo actualizar:", error));
 
   const app = express();
   const server = createServer(app);

@@ -65,6 +65,8 @@ export const products = mysqlTable("products", {
   price: int("price").notNull(),
   priceUsd: decimal("priceUsd", { precision: 10, scale: 4 }),
   priceUpdatedRate: decimal("priceUpdatedRate", { precision: 10, scale: 4 }),
+  /** Costo del producto en USD. Privado: solo lo ve el administrador. */
+  costUsd: decimal("costUsd", { precision: 10, scale: 4 }),
   priceOnRequest: boolean("priceOnRequest").default(false).notNull(),
   stock: int("stock").notNull().default(0),
   badge: varchar("badge", { length: 40 }),
@@ -105,3 +107,10 @@ export const productImages = mysqlTable("product_images", {
 });
 
 export type ProductImageRow = typeof productImages.$inferSelect;
+
+/** Ajustes editables del sitio (cinta superior, etc.). */
+export const siteSettings = mysqlTable("site_settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: json("value"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

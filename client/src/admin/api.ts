@@ -9,6 +9,7 @@ export type AdminProduct = {
   brand: string;
   price: number;
   priceUsd?: number | null;
+  costUsd?: number | null;
   priceOnRequest: boolean;
   stock: number;
   badge: string | null;
@@ -74,3 +75,17 @@ export const levels = ["Principiante", "Intermedio", "Avanzado"];
 
 export const money = (value: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(value);
+
+export type ExchangeRate = { rate: number; date?: string; source?: string };
+
+export const usd = (value: number) =>
+  `US$ ${new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
+
+/** Margen sobre el costo (0.35 = 35%). */
+export const marginOf = (priceUsd?: number | null, costUsd?: number | null) =>
+  priceUsd && costUsd ? (priceUsd - costUsd) / costUsd : null;
+
+export const percent = (value: number) =>
+  `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value * 100)}%`;
+
+export type TickerSettings = { enabled: boolean; items: string[] };

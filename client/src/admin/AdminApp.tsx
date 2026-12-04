@@ -12,14 +12,32 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { api, categories, money, type AdminProduct } from "./api";
+import {
+  api,
+  categories,
+  marginOf,
+  money,
+  percent,
+  usd,
+  type AdminProduct,
+  type ExchangeRate,
+} from "./api";
 import ProductEditor from "./ProductEditor";
+import ReportsPanel from "./ReportsPanel";
+import SitePanel from "./SitePanel";
+
+type Tab = "productos" | "informes" | "sitio";
+type StockFilter = "todos" | "con" | "sin";
 
 type Session = "loading" | "out" | "in";
 
 export default function AdminApp() {
   const [session, setSession] = useState<Session>("loading");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [tab, setTab] = useState<Tab>("productos");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("todos");
+  const [exchangeRate, setExchangeRate] = useState<ExchangeRate | null>(null);
   const [loginError, setLoginError] = useState("");
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [query, setQuery] = useState("");
@@ -37,8 +55,9 @@ export default function AdminApp() {
 
   const loadProducts = useCallback(async () => {
     try {
-      const data = await api<{ products: AdminProduct[] }>("/admin/products");
+      const data = await api<{ products: AdminProduct[]; exchangeRate: ExchangeRate }>("/admin/products");
       setProducts(data.products);
+      setExchangeRate(data.exchangeRate);
     } catch (error) {
       notify((error as Error).message, true);
     }
@@ -58,7 +77,7 @@ export default function AdminApp() {
     event.preventDefault();
     setLoginError("");
     try {
-      await api("/admin/login", { method: "POST", body: JSON.stringify({ password }) });
+      await api("/admin/login", { method: "POST", body: JSON.stringify({ username, password }) });
       setPassword("");
       setSession("in");
     } catch (error) {
@@ -110,17 +129,24 @@ export default function AdminApp() {
     const term = query.trim().toLowerCase();
     return products.filter((product) => {
       const matchesCategory = category === "todas" || product.category === category;
+      const matchesStock =
+        stockFilter === "todos" || (stockFilter === "con" ? product.stock > 0 : product.stock <= 0);
       const matchesTerm =
         !term ||
         `${product.name} ${product.brand} ${product.slug}`.toLowerCase().includes(term);
-      return matchesCategory && matchesTerm;
+      return matchesCategory && matchesStock && matchesTerm;
     });
-  }, [products, query, category]);
+  }, [products, query, category, stockFilter]);
 
   const stats = useMemo(() => {
     const withStock = products.filter((product) => product.stock > 0).length;
-    const inventory = products.reduce((total, product) => total + product.price * product.stock, 0);
-    return { total: products.length, withStock, inventory };
+    const inventory = products.reduce(
+      (total, product) => total + (product.priceOnRequest ? 0 : product.price * product.stock),
+      0,
+    );
+    const costUsd = products.reduce((total, product) => total + (product.costUsd ?? 0) * Math.max(0, product.stock), 0);
+    const withCost = products.filter((product) => product.costUsd).length;
+    return { total: products.length, withStock, inventory, costUsd, withCost };
   }, [products]);
 
   if (session === "loading") {
@@ -138,14 +164,26 @@ export default function AdminApp() {
           <p className="text-[0.68rem] uppercase tracking-[0.25em] text-gold">Padel Store MDQ</p>
           <h1 className="mt-2 text-3xl font-semibold text-paper">Panel de administración</h1>
           <p className="mt-2 text-sm text-paper/55">
-            Acceso exclusivo del administrador. Ingresá tu contraseña para gestionar el stock.
+            Acceso exclusivo del administrador.
           </p>
           <div className="mt-6">
+            <label htmlFor="username">Usuario</label>
+            <input
+              id="username"
+              type="text"
+              autoFocus
+              autoCapitalize="none"
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-paper outline-none focus:border-gold"
+            />
+          </div>
+          <div className="mt-4">
             <label htmlFor="password">Contraseña</label>
             <input
               id="password"
               type="password"
-              autoFocus
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -177,7 +215,7 @@ export default function AdminApp() {
             </span>
             <div>
               <p className="text-[0.62rem] uppercase tracking-[0.28em] text-gold">Padel Store MDQ</p>
-              <h1 className="text-lg font-semibold text-paper">Administración de stock</h1>
+              <h1 className="text-lg font-semibold text-paper">Panel de administración</h1>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -189,10 +227,34 @@ export default function AdminApp() {
             </button>
           </div>
         </div>
+        <nav className="mx-auto flex max-w-7xl gap-1 px-5">
+          {(
+            [
+              ["productos", "Productos"],
+              ["informes", "Informes"],
+              ["sitio", "Sitio"],
+            ] as [Tab, string][]
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTab(value)}
+              className={`border-b-2 px-4 py-2.5 text-sm transition-colors ${
+                tab === value ? "border-gold text-gold" : "border-transparent text-paper/55 hover:text-paper"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
       <main className="mx-auto max-w-7xl px-5 pt-8">
-        <div className="grid gap-4 sm:grid-cols-3">
+        {tab === "informes" ? <ReportsPanel products={products} /> : null}
+        {tab === "sitio" ? <SitePanel notify={notify} /> : null}
+        {tab === "productos" ? (
+        <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="card flex items-center gap-4 p-5">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold/10 text-gold">
               <Package size={18} />
@@ -217,7 +279,18 @@ export default function AdminApp() {
             </span>
             <div>
               <p className="text-xl font-semibold text-paper">{money(stats.inventory)}</p>
-              <p className="text-xs uppercase tracking-[0.14em] text-paper/45">Valor de stock</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-paper/45">Valor de stock (venta)</p>
+            </div>
+          </div>
+          <div className="card flex items-center gap-4 p-5">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300">
+              <CircleDollarSign size={18} />
+            </span>
+            <div>
+              <p className="text-xl font-semibold text-paper">{stats.costUsd ? usd(stats.costUsd) : "—"}</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-paper/45">
+                Stock a costo · {stats.withCost} con costo
+              </p>
             </div>
           </div>
         </div>
@@ -244,6 +317,15 @@ export default function AdminApp() {
               </option>
             ))}
           </select>
+          <select
+            value={stockFilter}
+            onChange={(event) => setStockFilter(event.target.value as StockFilter)}
+            className="w-auto rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm text-paper outline-none focus:border-gold"
+          >
+            <option value="todos">Con y sin stock</option>
+            <option value="con">Solo con stock</option>
+            <option value="sin">Solo sin stock</option>
+          </select>
           <button
             type="button"
             className="btn btn-gold"
@@ -259,7 +341,9 @@ export default function AdminApp() {
               <tr>
                 <th>Producto</th>
                 <th>Categoría</th>
+                <th>Costo</th>
                 <th>Precio</th>
+                <th>Margen</th>
                 <th>Stock</th>
                 <th>Estado</th>
                 <th className="text-right">Acciones</th>
@@ -293,8 +377,31 @@ export default function AdminApp() {
                     {categories.find((item) => item.slug === product.category)?.label ??
                       product.category}
                   </td>
+                  <td className="whitespace-nowrap text-paper/60">
+                    {product.costUsd ? usd(product.costUsd) : "—"}
+                  </td>
                   <td className="whitespace-nowrap text-paper/80">
-                    {product.priceOnRequest ? "Por consulta" : money(product.price)}
+                    {product.priceOnRequest ? (
+                      "Por consulta"
+                    ) : (
+                      <>
+                        {money(product.price)}
+                        {product.priceUsd ? (
+                          <span className="block text-xs text-paper/40">{usd(product.priceUsd)}</span>
+                        ) : null}
+                      </>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {(() => {
+                      const margin = marginOf(product.priceUsd, product.costUsd);
+                      if (margin === null || product.priceOnRequest) return <span className="text-paper/30">—</span>;
+                      return (
+                        <span className={margin < 0.15 ? "text-red-300" : margin < 0.3 ? "text-gold" : "text-emerald-300"}>
+                          {percent(margin)}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td>
                     <div className="flex items-center gap-1.5">
@@ -356,7 +463,7 @@ export default function AdminApp() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-paper/45">
+                  <td colSpan={8} className="py-10 text-center text-sm text-paper/45">
                     No hay productos que coincidan con el filtro.
                   </td>
                 </tr>
@@ -365,14 +472,17 @@ export default function AdminApp() {
           </table>
         </div>
         <p className="mt-4 text-xs text-paper/35">
-          Los cambios se publican al instante en la tienda. El precio se muestra en el sitio con el
-          20% OFF por transferencia y las 6 cuotas calculadas automáticamente.
+          Los cambios se publican al instante en la tienda. El costo y el margen son privados: solo se
+          ven en este panel.
         </p>
+        </>
+        ) : null}
       </main>
 
       {editor.open && (
         <ProductEditor
           product={editor.product}
+          exchangeRate={exchangeRate?.rate ?? 0}
           onClose={() => setEditor({ open: false, product: null })}
           onSaved={(message) => {
             setEditor({ open: false, product: null });

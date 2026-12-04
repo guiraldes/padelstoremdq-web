@@ -5,6 +5,8 @@ import {
   badges,
   categories,
   levels,
+  marginOf,
+  money,
   processImage,
   type AdminProduct,
   type UploadImage,
@@ -12,6 +14,8 @@ import {
 
 type Props = {
   product: AdminProduct | null;
+  /** Dólar oficial BCRA vigente, para pasar de USD a pesos. */
+  exchangeRate: number;
   onClose: () => void;
   onSaved: (message: string) => void;
 };
@@ -23,6 +27,9 @@ type FormState = {
   category: string;
   brand: string;
   price: string;
+  costUsd: string;
+  marginPct: string;
+  priceUsd: string;
   priceOnRequest: boolean;
   stock: string;
   badge: string;
@@ -47,6 +54,12 @@ function initialState(product: AdminProduct | null): FormState {
     category: product?.category ?? "paletas",
     brand: product?.brand ?? "",
     price: product ? String(product.price) : "",
+    costUsd: product?.costUsd ? product.costUsd.toFixed(2) : "",
+    marginPct: (() => {
+      const margin = marginOf(product?.priceUsd, product?.costUsd);
+      return margin === null ? "" : (margin * 100).toFixed(1);
+    })(),
+    priceUsd: product?.priceUsd ? product.priceUsd.toFixed(2) : "",
     priceOnRequest: product?.priceOnRequest ?? false,
     stock: product ? String(product.stock) : "1",
     badge: product?.badge ?? "",
@@ -67,8 +80,66 @@ function initialState(product: AdminProduct | null): FormState {
 const field =
   "rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-paper outline-none focus:border-gold admin-full";
 
-export default function ProductEditor({ product, onClose, onSaved }: Props) {
+const num = (value: string) => {
+  const parsed = Number(value.replace(",", ".").replace(/[^\d.-]/g, ""));
+  return Number.isFinite(parsed) && value.trim() !== "" ? parsed : null;
+};
+
+export default function ProductEditor({ product, exchangeRate, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(product));
+  /** Qué precio editó el usuario: en dólares (o costo/margen) o directo en pesos. */
+  const [priceSource, setPriceSource] = useState<"usd" | "ars" | null>(null);
+
+  const fromUsd = (priceUsd: number | null, patch: Partial<FormState>) => {
+    setPriceSource("usd");
+    setForm((prev) => ({
+      ...prev,
+      ...patch,
+      ...(priceUsd !== null && priceUsd > 0
+        ? {
+            priceUsd: patch.priceUsd ?? priceUsd.toFixed(2),
+            price: exchangeRate > 0 ? String(Math.round(priceUsd * exchangeRate)) : prev.price,
+          }
+        : {}),
+    }));
+  };
+
+  const changeCost = (value: string) => {
+    const cost = num(value);
+    const margin = num(form.marginPct);
+    if (cost && margin !== null) fromUsd(cost * (1 + margin / 100), { costUsd: value });
+    else {
+      const price = num(form.priceUsd);
+      const m = marginOf(price, cost);
+      setForm((prev) => ({ ...prev, costUsd: value, marginPct: m === null ? prev.marginPct : (m * 100).toFixed(1) }));
+    }
+  };
+
+  const changeMargin = (value: string) => {
+    const cost = num(form.costUsd);
+    const margin = num(value);
+    if (cost && margin !== null) fromUsd(cost * (1 + margin / 100), { marginPct: value });
+    else setForm((prev) => ({ ...prev, marginPct: value }));
+  };
+
+  const changePriceUsd = (value: string) => {
+    const price = num(value);
+    const m = marginOf(price, num(form.costUsd));
+    fromUsd(price, { priceUsd: value, ...(m === null ? {} : { marginPct: (m * 100).toFixed(1) }) });
+  };
+
+  const changePriceArs = (value: string) => {
+    setPriceSource("ars");
+    const ars = num(value.replace(/\./g, ""));
+    const priceUsd = ars && exchangeRate > 0 ? ars / exchangeRate : null;
+    const m = marginOf(priceUsd, num(form.costUsd));
+    setForm((prev) => ({
+      ...prev,
+      price: value,
+      priceUsd: priceUsd ? priceUsd.toFixed(2) : prev.priceUsd,
+      marginPct: m === null ? prev.marginPct : (m * 100).toFixed(1),
+    }));
+  };
   const [image, setImage] = useState<UploadImage | null>(null);
   const [gallery, setGallery] = useState<UploadImage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -115,8 +186,11 @@ export default function ProductEditor({ product, onClose, onSaved }: Props) {
     }
     setBusy(true);
     setError("");
+    const { priceUsd: priceUsdText, marginPct: _margin, costUsd: costText, ...rest } = form;
     const payload = {
-      ...form,
+      ...rest,
+      costUsd: num(costText),
+      ...(priceSource === "usd" && num(priceUsdText) ? { priceUsd: num(priceUsdText) } : {}),
       price: Number(form.price.replace(/[^\d]/g, "")) || 0,
       stock: Number(form.stock.replace(/[^\d]/g, "")) || 0,
       specs: form.specs,
@@ -288,19 +362,58 @@ export default function ProductEditor({ product, onClose, onSaved }: Props) {
                   ))}
                 </select>
               </div>
-              <div>
-                <label>Precio lista (ARS)</label>
-                <input
-                  className={field}
-                  inputMode="numeric"
-                  value={form.price}
-                  onChange={(e) => update("price", e.target.value)}
-                />
-                {product?.priceUsd && !form.priceOnRequest ? (
-                  <p className="mt-1 text-[0.7rem] text-paper/50">
-                    Base dólar oficial BCRA: US$ {product.priceUsd.toFixed(2)} (se actualiza automáticamente)
-                  </p>
-                ) : null}
+              <div className="rounded-xl border border-gold/25 bg-gold/5 p-4 sm:col-span-2">
+                <p className="text-[0.68rem] uppercase tracking-[0.2em] text-gold">Costo, margen y precio</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                  <div>
+                    <label>Costo (USD)</label>
+                    <input
+                      className={field}
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={form.costUsd}
+                      onChange={(e) => changeCost(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label>Margen (%)</label>
+                    <input
+                      className={field}
+                      inputMode="decimal"
+                      placeholder="ej. 40"
+                      value={form.marginPct}
+                      onChange={(e) => changeMargin(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label>Precio lista (USD)</label>
+                    <input
+                      className={field}
+                      inputMode="decimal"
+                      value={form.priceUsd}
+                      onChange={(e) => changePriceUsd(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label>Precio lista (ARS)</label>
+                    <input
+                      className={field}
+                      inputMode="numeric"
+                      value={form.price}
+                      onChange={(e) => changePriceArs(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50">
+                  Cargá el costo y el margen y el precio se calcula solo (o escribí el precio y se calcula el
+                  margen). El precio en pesos sigue al dólar oficial BCRA
+                  {exchangeRate > 0 ? ` (hoy $ ${Math.round(exchangeRate)})` : ""}.
+                  {num(form.costUsd) && num(form.priceUsd)
+                    ? ` Ganancia por unidad: US$ ${((num(form.priceUsd) ?? 0) - (num(form.costUsd) ?? 0)).toFixed(2)}.`
+                    : ""}
+                  {" "}Con transferencia: {money(Math.round((Number(form.price.replace(/[^\d]/g, "")) || 0) * 0.8))}.
+                  {" "}El costo y el margen no se publican.
+                </p>
               </div>
               <div>
                 <label>Stock</label>
