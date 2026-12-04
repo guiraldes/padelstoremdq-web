@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowUpRight, Instagram, MapPin, MessageCircle, Mail } from "lucide-react";
+import { ArrowUpRight, Instagram, Lock, MapPin, MessageCircle, Mail } from "lucide-react";
 import { useMoney } from "@/context/CurrencyContext";
 import {
   ADDRESS,
@@ -179,7 +179,16 @@ export default function Footer() {
 
         <div className="mt-8 flex flex-col gap-2 text-[10px] uppercase tracking-[0.14em] text-ivory/30 md:flex-row md:justify-between">
           <p>© {new Date().getFullYear()} Padel Store MDQ · Mar del Plata, Argentina</p>
-          <p>Tienda de pádel · Paletas, calzado y equipamiento</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span>Tienda de pádel · Paletas, calzado y equipamiento</span>
+            <a
+              href="/admin"
+              rel="nofollow"
+              className="inline-flex items-center gap-1.5 text-ivory/40 transition-colors hover:text-gold"
+            >
+              <Lock className="h-3 w-3" /> Administración
+            </a>
+          </p>
         </div>
       </div>
     </footer>
