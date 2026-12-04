@@ -25,6 +25,7 @@ import {
 import ProductEditor from "./ProductEditor";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
+import ThemeSwitch from "./ThemeSwitch";
 
 type Tab = "productos" | "informes" | "sitio";
 type StockFilter = "todos" | "con" | "sin";
@@ -177,6 +178,7 @@ export default function AdminApp() {
   if (session === "out") {
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
+        <ThemeSwitch className="fixed right-4 top-4" />
         <form onSubmit={login} className="card w-full max-w-sm p-8">
           <p className="text-[0.68rem] uppercase tracking-[0.25em] text-gold">Padel Store MDQ</p>
           <h1 className="mt-2 text-3xl font-semibold text-paper">Panel de administración</h1>
@@ -224,7 +226,7 @@ export default function AdminApp() {
 
   return (
     <div className="min-h-screen pb-20">
-      <header className="sticky top-0 z-30 border-b border-line bg-[#0b0b0d]/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-gold/40 bg-gold/10 text-gold">
@@ -235,7 +237,8 @@ export default function AdminApp() {
               <h1 className="text-lg font-semibold text-paper">Panel de administración</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeSwitch />
             <a href="/" target="_blank" rel="noreferrer" className="btn btn-ghost">
               <ExternalLink size={14} /> Ver tienda
             </a>

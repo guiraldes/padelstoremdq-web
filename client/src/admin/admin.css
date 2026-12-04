@@ -1,26 +1,87 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-panel: #101013;
-  --color-panel-2: #17171b;
-  --color-panel-3: #1e1e23;
-  --color-line: #2a2a31;
-  --color-gold: #d9b25e;
+  --color-bg: var(--a-bg);
+  --color-panel: var(--a-panel);
+  --color-panel-2: var(--a-panel-2);
+  --color-panel-3: var(--a-panel-3);
+  --color-line: var(--a-line);
+  --color-gold: var(--a-gold);
   --color-gold-soft: #f0d79c;
-  --color-paper: #f4efe6;
+  --color-paper: var(--a-paper);
   --font-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, sans-serif;
 }
 
 :root {
   color-scheme: dark;
+  --a-bg: #0b0b0d;
+  --a-panel: #101013;
+  --a-panel-2: #17171b;
+  --a-panel-3: #1e1e23;
+  --a-line: #2a2a31;
+  --a-line-soft: #26262c;
+  --a-line-faint: #1f1f24;
+  --a-card: #141418;
+  --a-card-2: #0f0f12;
+  --a-gold: #d9b25e;
+  --a-paper: #f4efe6;
+  --a-text-2: #d9d4c9;
+  --a-text-3: #c9c4b9;
+  --a-muted: #9c978c;
+  --a-muted-2: #8d887e;
+  --a-muted-3: #a9a49a;
+  --a-hover-line: #4a4a55;
+  --a-chip: #1c1c21;
+  --a-danger-line: #4a2226;
+  --a-danger-text: #e79a9a;
+  --a-danger-bg: #2a1416;
+  --a-ok-text: #8ee6a8;
+  --a-bad-text: #f2a3a3;
+  --a-overlay: rgb(5 5 7 / 0.75);
+  --a-shadow: rgb(0 0 0 / 0.5);
+  --a-scroll: #2c2c33;
 }
+
+html.light {
+  color-scheme: light;
+  --a-bg: #f6f4ef;
+  --a-panel: #ffffff;
+  --a-panel-2: #ffffff;
+  --a-panel-3: #f1eee7;
+  --a-line: #ddd8cd;
+  --a-line-soft: #e4dfd5;
+  --a-line-faint: #eeeae2;
+  --a-card: #ffffff;
+  --a-card-2: #fbfaf7;
+  --a-gold: #9c7222;
+  --a-paper: #1c1a16;
+  --a-text-2: #2e2b25;
+  --a-text-3: #4a463e;
+  --a-muted: #6f6a60;
+  --a-muted-2: #6f6a60;
+  --a-muted-3: #5f5a51;
+  --a-hover-line: #bdb6a8;
+  --a-chip: #f1eee7;
+  --a-danger-line: #efc2c2;
+  --a-danger-text: #b42f2f;
+  --a-danger-bg: #fdeeee;
+  --a-ok-text: #1f7a3e;
+  --a-bad-text: #b42f2f;
+  --a-overlay: rgb(30 28 24 / 0.45);
+  --a-shadow: rgb(0 0 0 / 0.15);
+  --a-scroll: #cfc9bd;
+}
+
+/* En claro, los textos rojo/verde de Tailwind se oscurecen para que se lean bien. */
+html.light .text-red-300 { color: #b42f2f; }
+html.light .text-emerald-300 { color: #1f7a3e; }
 
 html,
 body {
   min-height: 100%;
-  background: #0b0b0d;
-  color: #f4efe6;
+  background: var(--a-bg);
+  color: var(--a-paper);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -39,11 +100,11 @@ button {
 input,
 select,
 textarea {
-  background: #17171b;
-  border: 1px solid #2a2a31;
+  background: var(--a-panel-2);
+  border: 1px solid var(--a-line);
   border-radius: 0.6rem;
   padding: 0.6rem 0.75rem;
-  color: #f4efe6;
+  color: var(--a-paper);
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -65,7 +126,7 @@ select {
   text-transform: none;
   letter-spacing: 0;
   font-size: 0.8rem;
-  color: #c9c4b9;
+  color: var(--a-text-3);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -84,7 +145,7 @@ label {
   font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #9c978c;
+  color: var(--a-muted);
   margin-bottom: 0.35rem;
 }
 
@@ -118,34 +179,34 @@ label {
 
 .btn-ghost {
   background: transparent;
-  border-color: #2a2a31;
-  color: #d9d4c9;
+  border-color: var(--a-line);
+  color: var(--a-text-2);
 }
 
 .btn-ghost:hover {
-  border-color: #4a4a55;
-  background: #17171b;
+  border-color: var(--a-hover-line);
+  background: var(--a-panel-2);
 }
 
 .btn-danger {
   background: transparent;
-  border-color: #4a2226;
-  color: #e79a9a;
+  border-color: var(--a-danger-line);
+  color: var(--a-danger-text);
 }
 
 .btn-danger:hover {
-  background: #2a1416;
+  background: var(--a-danger-bg);
 }
 
 .card {
-  background: #141418;
-  border: 1px solid #26262c;
+  background: var(--a-card);
+  border: 1px solid var(--a-line-soft);
   border-radius: 1rem;
 }
 
 .thumb {
-  background: #0f0f12;
-  border: 1px solid #26262c;
+  background: var(--a-card-2);
+  border: 1px solid var(--a-line-soft);
   border-radius: 0.7rem;
   overflow: hidden;
 }
@@ -161,20 +222,20 @@ table.admin-table {
   font-size: 0.68rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #8d887e;
+  color: var(--a-muted-2);
   font-weight: 600;
   padding: 0.7rem 0.9rem;
-  border-bottom: 1px solid #26262c;
+  border-bottom: 1px solid var(--a-line-soft);
 }
 
 .admin-table td {
   padding: 0.7rem 0.9rem;
-  border-bottom: 1px solid #1f1f24;
+  border-bottom: 1px solid var(--a-line-faint);
   vertical-align: middle;
 }
 
 .admin-table tr:hover td {
-  background: #17171b;
+  background: var(--a-panel-2);
 }
 
 .pill {
@@ -190,26 +251,26 @@ table.admin-table {
 
 .pill-on {
   background: rgb(74 222 128 / 0.1);
-  color: #8ee6a8;
+  color: var(--a-ok-text);
   border-color: rgb(74 222 128 / 0.25);
 }
 
 .pill-off {
   background: rgb(248 113 113 / 0.08);
-  color: #f2a3a3;
+  color: var(--a-bad-text);
   border-color: rgb(248 113 113 / 0.2);
 }
 
 .pill-muted {
-  background: #1c1c21;
-  color: #a9a49a;
-  border-color: #2a2a31;
+  background: var(--a-chip);
+  color: var(--a-muted-3);
+  border-color: var(--a-line);
 }
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(5 5 7 / 0.75);
+  background: var(--a-overlay);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: flex-start;
@@ -223,14 +284,14 @@ table.admin-table {
   position: fixed;
   bottom: 1.5rem;
   right: 1.5rem;
-  background: #17171b;
-  border: 1px solid #2a2a31;
+  background: var(--a-panel-2);
+  border: 1px solid var(--a-line);
   border-left: 3px solid #d9b25e;
   padding: 0.8rem 1.1rem;
   border-radius: 0.6rem;
   font-size: 0.85rem;
   z-index: 60;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 0.5);
+  box-shadow: 0 12px 30px var(--a-shadow);
 }
 
 .toast-error {
@@ -243,6 +304,6 @@ table.admin-table {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2c2c33;
+  background: var(--a-scroll);
   border-radius: 10px;
 }
