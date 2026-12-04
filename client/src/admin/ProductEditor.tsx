@@ -368,7 +368,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     />
                   </div>
                   <div>
-                    <label>Margen (%)</label>
+                    <label>% sobre el costo</label>
                     <input
                       className={field}
                       inputMode="decimal"
@@ -378,7 +378,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     />
                   </div>
                   <div>
-                    <label>Precio lista (USD)</label>
+                    <label>Precio final (USD)</label>
                     <input
                       className={field}
                       inputMode="decimal"
@@ -396,6 +396,13 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     />
                   </div>
                 </div>
+                {num(form.costUsd) && num(form.marginPct) !== null && num(form.priceUsd) ? (
+                  <p className="mt-3 rounded-lg bg-panel-3 px-3 py-2 text-sm text-paper">
+                    US$ {(num(form.costUsd) ?? 0).toFixed(2)} + {num(form.marginPct)}% ={" "}
+                    <strong className="text-gold">US$ {(num(form.priceUsd) ?? 0).toFixed(2)}</strong>
+                    {" "}→ {money(Number(form.price.replace(/[^\d]/g, "")) || 0)} en la tienda
+                  </p>
+                ) : null}
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50">
                   El precio se carga en dólares. Cargá el costo y el margen y se calcula solo, o escribí el
                   precio y se calcula el margen. En la tienda se pasa a pesos automáticamente con el dólar
