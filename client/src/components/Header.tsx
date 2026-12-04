@@ -1,0 +1,192 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { Menu, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
+import { categories, whatsappLink } from "@/data/products";
+import { useCart } from "@/context/CartContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import SearchOverlay from "./SearchOverlay";
+import ThemeToggle from "./ThemeToggle";
+import CurrencyToggle from "./CurrencyToggle";
+
+const navItems = [
+  ...categories.map((c) => ({ href: `/tienda/${c.slug}`, label: c.label })),
+  { href: "/asesor", label: "Asesor" },
+  { href: "/nosotros", label: "Nosotros" },
+];
+
+const ticker = [
+  "20% OFF pagando por transferencia",
+  "6 cuotas sin interés",
+  "Envíos a todo el país",
+  "Retiro en Neuquén 491, Mar del Plata",
+];
+
+export default function Header() {
+  const [location] = useLocation();
+  const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const { count, openCart } = useCart();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
+  useEffect(() => {
+    setOpen(false);
+  }, [location]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
+  const isActive = (href: string) =>
+    href === "/" ? location === "/" : location.startsWith(href);
+
+  return (
+    <>
+      <div className="relative z-50 overflow-hidden border-b border-ivory/10 bg-ink text-[10px] uppercase tracking-[0.2em] text-gold/90">
+        <div className="flex w-max animate-marquee items-center gap-10 py-2 pl-4">
+          {[...ticker, ...ticker, ...ticker, ...ticker].map((item, i) => (
+            <span key={i} className="flex items-center gap-10 whitespace-nowrap">
+              {item}
+              <span className="h-1 w-1 rounded-full bg-gold/60" />
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <header
+        className={`sticky top-0 z-50 border-b transition-all duration-500 ${
+          scrolled
+            ? "border-ivory/10 bg-ink/92 backdrop-blur-xl"
+            : "border-transparent bg-ink/70 backdrop-blur-md"
+        }`}
+      >
+        <div className="container flex h-[74px] items-center justify-between gap-4 sm:gap-6">
+          <Link
+            href="/"
+            className="group flex shrink-0 items-center py-1"
+            aria-label="Padel Store MDQ — Performance Series, inicio"
+          >
+            <img
+              src="/img/padelstoremdq-header-logo.webp"
+              alt="PadelStoreMDQ Performance Series"
+              width={1200}
+              height={328}
+              decoding="async"
+              fetchPriority="high"
+              className={`h-10 w-auto max-w-[180px] object-contain transition-all duration-300 group-hover:scale-[1.03] sm:h-11 sm:max-w-[210px] md:h-12 md:max-w-[235px] ${
+                isDark
+                  ? "drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] drop-shadow-[0_0_10px_rgba(212,175,55,0.24)]"
+                  : "drop-shadow-[0_2px_5px_rgba(12,12,15,0.28)] drop-shadow-[0_1px_1.5px_rgba(12,12,15,0.22)]"
+              }`}
+            />
+          </Link>
+
+          <nav className="hidden items-center gap-5 xl:flex" aria-label="Categorías">
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative py-2 text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors ${
+                  isActive(item.href) ? "text-gold" : "text-ivory/70 hover:text-ivory"
+                }`}
+              >
+                {item.label}
+                {isActive(item.href) ? (
+                  <span className="absolute inset-x-0 -bottom-0.5 h-px bg-gold" />
+                ) : null}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-1 sm:gap-2">
+            <CurrencyToggle className="hidden sm:flex" />
+            <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Buscar productos"
+              className="flex h-10 w-10 items-center justify-center text-ivory/80 transition-colors hover:text-gold"
+            >
+              <Search className="h-[18px] w-[18px]" />
+            </button>
+
+            <a
+              href={whatsappLink("¡Hola! Quiero hacer una consulta sobre equipamiento de pádel.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Escribinos por WhatsApp"
+              className="hidden h-10 w-10 items-center justify-center text-ivory/80 transition-colors hover:text-gold sm:flex"
+            >
+              <MessageCircle className="h-[18px] w-[18px]" />
+            </a>
+
+            <button
+              type="button"
+              onClick={openCart}
+              aria-label={`Abrir carrito, ${count} productos`}
+              className="relative flex h-10 items-center gap-2 pl-2 pr-1 text-ivory/90 transition-colors hover:text-gold"
+            >
+              <ShoppingBag className="h-[18px] w-[18px]" />
+              <span className="flex h-5 min-w-5 items-center justify-center bg-gold px-1 font-mono text-[10px] font-bold text-on-gold">
+                {count}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-label={open ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={open}
+              className="flex h-10 w-10 items-center justify-center text-ivory xl:hidden"
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`overflow-hidden border-t border-ivory/10 bg-ink transition-[max-height] duration-500 xl:hidden ${
+            open ? "max-h-[520px]" : "max-h-0"
+          }`}
+        >
+          <nav className="container flex flex-col py-4" aria-label="Menú móvil">
+            {navItems.map((item, index) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex items-center justify-between border-b border-ivory/8 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-ivory/85"
+              >
+                <span className={isActive(item.href) ? "text-gold" : ""}>{item.label}</span>
+                <span className="font-mono text-[10px] text-ivory/30">
+                  0{index + 1}
+                </span>
+              </Link>
+            ))}
+            <ThemeToggle withLabel />
+            <CurrencyToggle withLabel />
+            <Link
+              href="/ofertas"
+              className="mt-4 flex items-center justify-center bg-gold px-4 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-on-gold"
+            >
+              Ver beneficios por transferencia
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
+  );
+}

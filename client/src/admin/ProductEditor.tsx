@@ -1,0 +1,448 @@
+import { useRef, useState } from "react";
+import { ImagePlus, Loader2, X } from "lucide-react";
+import {
+  api,
+  badges,
+  categories,
+  levels,
+  processImage,
+  type AdminProduct,
+  type UploadImage,
+} from "./api";
+
+type Props = {
+  product: AdminProduct | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+};
+
+type FormState = {
+  name: string;
+  slug: string;
+  shortName: string;
+  category: string;
+  brand: string;
+  price: string;
+  priceOnRequest: boolean;
+  stock: string;
+  badge: string;
+  summary: string;
+  description: string;
+  shape: string;
+  balance: string;
+  core: string;
+  material: string;
+  levels: string[];
+  sizes: string;
+  specs: string;
+  featured: boolean;
+  active: boolean;
+};
+
+function initialState(product: AdminProduct | null): FormState {
+  return {
+    name: product?.name ?? "",
+    slug: product?.slug ?? "",
+    shortName: product?.shortName ?? "",
+    category: product?.category ?? "paletas",
+    brand: product?.brand ?? "",
+    price: product ? String(product.price) : "",
+    priceOnRequest: product?.priceOnRequest ?? false,
+    stock: product ? String(product.stock) : "1",
+    badge: product?.badge ?? "",
+    summary: product?.summary ?? "",
+    description: product?.description ?? "",
+    shape: product?.shape ?? "",
+    balance: product?.balance ?? "",
+    core: product?.core ?? "",
+    material: product?.material ?? "",
+    levels: product?.levels ?? [],
+    sizes: (product?.sizes ?? []).join(", "),
+    specs: (product?.specs ?? []).map((spec) => `${spec.label}: ${spec.value}`).join("\n"),
+    featured: product?.featured ?? false,
+    active: product?.active ?? true,
+  };
+}
+
+const field =
+  "rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-paper outline-none focus:border-gold admin-full";
+
+export default function ProductEditor({ product, onClose, onSaved }: Props) {
+  const [form, setForm] = useState<FormState>(() => initialState(product));
+  const [image, setImage] = useState<UploadImage | null>(null);
+  const [gallery, setGallery] = useState<UploadImage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+
+  const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
+  const storedImageCount = product?.images.length ?? 0;
+  const pendingMainImageCount = storedImageCount === 0 && image ? 1 : 0;
+  const galleryCount = Math.min(10, storedImageCount + pendingMainImageCount + gallery.length);
+
+  const toggleLevel = (level: string) =>
+    setForm((prev) => ({
+      ...prev,
+      levels: prev.levels.includes(level)
+        ? prev.levels.filter((item) => item !== level)
+        : [...prev.levels, level],
+    }));
+
+  const pickImage = async (file: File | undefined, target: "main" | "gallery") => {
+    if (!file) return;
+    setError("");
+    try {
+      const processed = await processImage(file);
+      if (target === "main") setImage(processed);
+      else {
+        const storedCount = product?.images.length ?? 0;
+        const pendingMainCount = storedCount === 0 && image ? 1 : 0;
+        setGallery((prev) =>
+          [...prev, processed].slice(0, Math.max(0, 10 - storedCount - pendingMainCount)),
+        );
+      }
+    } catch {
+      setError("No se pudo leer la imagen. Probá con JPG, PNG o WebP.");
+    }
+  };
+
+  const save = async () => {
+    if (!form.name.trim()) {
+      setError("El nombre del producto es obligatorio.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const payload = {
+      ...form,
+      price: Number(form.price.replace(/[^\d]/g, "")) || 0,
+      stock: Number(form.stock.replace(/[^\d]/g, "")) || 0,
+      specs: form.specs,
+      sizes: form.sizes,
+      image: image ? { mime: image.mime, data: image.data } : undefined,
+    };
+    try {
+      if (product) {
+        await api(`/admin/products/${product.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        for (const extra of gallery) {
+          await api(`/admin/products/${product.id}/images`, {
+            method: "POST",
+            body: JSON.stringify({ image: { mime: extra.mime, data: extra.data } }),
+          });
+        }
+        onSaved("Producto actualizado");
+      } else {
+        const created = await api<{ id: number }>("/admin/products", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        for (const extra of gallery.slice(0, Math.max(0, 10 - (image ? 1 : 0)))) {
+          await api(`/admin/products/${created.id}/images`, {
+            method: "POST",
+            body: JSON.stringify({ image: { mime: extra.mime, data: extra.data } }),
+          });
+        }
+        onSaved("Producto creado");
+      }
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Editor de producto">
+      <div className="card w-full max-w-3xl p-6 md:p-8">
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[0.68rem] uppercase tracking-[0.2em] text-gold">Catálogo</p>
+            <h2 className="mt-1 text-2xl font-semibold text-paper">
+              {product ? "Editar producto" : "Nuevo producto"}
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="btn btn-ghost" aria-label="Cerrar">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-[220px_1fr]">
+          <div>
+            <label>Imagen principal</label>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="thumb flex aspect-square w-full items-center justify-center"
+            >
+              {image ? (
+                <img src={image.preview} alt="Vista previa" className="h-full w-full object-contain" />
+              ) : product?.images[0] ? (
+                <img src={product.images[0].url} alt={product.name} className="h-full w-full object-contain" />
+              ) : (
+                <span className="flex flex-col items-center gap-2 text-xs text-paper/50">
+                  <ImagePlus size={22} />
+                  Subir foto
+                </span>
+              )}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => void pickImage(event.target.files?.[0], "main")}
+            />
+            <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/45">
+              Se recorta en 1024×1024 y se guarda en WebP. Ideal: foto del producto con fondo
+              transparente o blanco.
+            </p>
+
+            <>
+              <label className="mt-5">
+                Galería ({galleryCount}/10)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {product?.images.map((img) => (
+                  <div key={img.id} className="thumb relative aspect-square">
+                    <img src={img.url} alt="" className="h-full w-full object-contain" />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api(`/admin/images/${img.id}`, { method: "DELETE" });
+                        onSaved("Imagen eliminada");
+                      }}
+                      className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-paper/80 hover:text-white"
+                      aria-label="Eliminar imagen"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                {gallery.map((img, index) => (
+                  <div key={`${img.preview}-${index}`} className="thumb relative aspect-square">
+                    <img src={img.preview} alt="Imagen pendiente" className="h-full w-full object-contain" />
+                    <button
+                      type="button"
+                      onClick={() => setGallery((prev) => prev.filter((_, item) => item !== index))}
+                      className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-paper/80 hover:text-white"
+                      aria-label="Quitar imagen pendiente"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => galleryRef.current?.click()}
+                  disabled={galleryCount >= 10}
+                  className="thumb flex aspect-square items-center justify-center text-paper/50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ImagePlus size={18} />
+                </button>
+              </div>
+              <input
+                ref={galleryRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => void pickImage(event.target.files?.[0], "gallery")}
+              />
+              {gallery.length > 0 && (
+                <p className="mt-2 text-[0.7rem] text-gold">{gallery.length} imagen(es) por subir al guardar</p>
+              )}
+            </>
+          </div>
+
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label>Nombre</label>
+                <input className={field} value={form.name} onChange={(e) => update("name", e.target.value)} />
+              </div>
+              <div>
+                <label>Marca</label>
+                <input className={field} value={form.brand} onChange={(e) => update("brand", e.target.value)} />
+              </div>
+              <div>
+                <label>Categoría</label>
+                <select
+                  className={field}
+                  value={form.category}
+                  onChange={(e) => update("category", e.target.value)}
+                >
+                  {categories.map((category) => (
+                    <option key={category.slug} value={category.slug}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label>Etiqueta</label>
+                <select className={field} value={form.badge} onChange={(e) => update("badge", e.target.value)}>
+                  {badges.map((badge) => (
+                    <option key={badge} value={badge}>
+                      {badge || "Sin etiqueta"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label>Precio lista (ARS)</label>
+                <input
+                  className={field}
+                  inputMode="numeric"
+                  value={form.price}
+                  onChange={(e) => update("price", e.target.value)}
+                />
+                {product?.priceUsd && !form.priceOnRequest ? (
+                  <p className="mt-1 text-[0.7rem] text-paper/50">
+                    Base dólar oficial BCRA: US$ {product.priceUsd.toFixed(2)} (se actualiza automáticamente)
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <label>Stock</label>
+                <input
+                  className={field}
+                  inputMode="numeric"
+                  value={form.stock}
+                  onChange={(e) => update("stock", e.target.value)}
+                />
+              </div>
+              <label className="check-label sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={form.priceOnRequest}
+                  onChange={(e) => update("priceOnRequest", e.target.checked)}
+                  className="h-4 w-4 accent-[#d9b25e]"
+                />
+                Mostrar “Consultar precio y disponibilidad” (no publica el importe)
+              </label>
+            </div>
+
+            <div>
+              <label>Descripción corta</label>
+              <textarea
+                className={field}
+                rows={2}
+                value={form.summary}
+                onChange={(e) => update("summary", e.target.value)}
+              />
+            </div>
+            <div>
+              <label>Descripción larga (opcional)</label>
+              <textarea
+                className={field}
+                rows={3}
+                value={form.description}
+                onChange={(e) => update("description", e.target.value)}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label>Forma</label>
+                <input className={field} value={form.shape} onChange={(e) => update("shape", e.target.value)} />
+              </div>
+              <div>
+                <label>Balance</label>
+                <input className={field} value={form.balance} onChange={(e) => update("balance", e.target.value)} />
+              </div>
+              <div>
+                <label>Núcleo</label>
+                <input className={field} value={form.core} onChange={(e) => update("core", e.target.value)} />
+              </div>
+              <div>
+                <label>Material</label>
+                <input className={field} value={form.material} onChange={(e) => update("material", e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label>Niveles</label>
+              <div className="flex flex-wrap gap-2">
+                {levels.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    onClick={() => toggleLevel(level)}
+                    className={`pill ${
+                      form.levels.includes(level) ? "pill-on" : "pill-muted"
+                    } cursor-pointer`}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label>Talles (separados por coma)</label>
+                <input
+                  className={field}
+                  placeholder="Ej: S, M, L, XL, XXL o 41, 42, 43"
+                  value={form.sizes}
+                  onChange={(e) => update("sizes", e.target.value)}
+                />
+              </div>
+              <div>
+                <label>Slug / URL (opcional)</label>
+                <input className={field} value={form.slug} onChange={(e) => update("slug", e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label>Especificaciones (una por línea: "Forma: Diamante")</label>
+              <textarea
+                className={field}
+                rows={4}
+                value={form.specs}
+                onChange={(e) => update("specs", e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-5">
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={form.featured}
+                  onChange={(e) => update("featured", e.target.checked)}
+                  className="h-4 w-4 accent-[#d9b25e]"
+                />
+                Destacado en la portada
+              </label>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(e) => update("active", e.target.checked)}
+                  className="h-4 w-4 accent-[#d9b25e]"
+                />
+                Visible en el sitio
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <p className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-line pt-5">
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="button" className="btn btn-gold" onClick={() => void save()} disabled={busy}>
+            {busy && <Loader2 size={15} className="animate-spin" />}
+            {product ? "Guardar cambios" : "Crear producto"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

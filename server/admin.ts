@@ -1,0 +1,708 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import { Router, type Request, type Response } from "express";
+import crypto from "node:crypto";
+import { getDb } from "./db";
+import {
+  productImages,
+  products,
+  type ProductColorVariant,
+  type ProductRow,
+  type ProductSizeGuide,
+} from "../drizzle/schema";
+import {
+  calculateArsFromUsd,
+  calculateUsdFromArs,
+  formatUsdDecimal,
+  getOfficialUsdRate,
+  type OfficialExchangeRate,
+} from "./bcra";
+
+const COOKIE = "psm_admin";
+const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+
+type PublicProduct = {
+  slug: string;
+  name: string;
+  shortName: string;
+  category: string;
+  brand: string;
+  price: number;
+  priceUsd?: number;
+  priceOnRequest: boolean;
+  image: string;
+  images: string[];
+  stock: number;
+  badge?: string;
+  summary: string;
+  description?: string;
+  shape?: string;
+  balance?: string;
+  core?: string;
+  material?: string;
+  levels: string[];
+  sizes?: Array<number | string>;
+  colors?: ProductColorVariant[];
+  sizeGuide?: ProductSizeGuide;
+  specs: { label: string; value: string }[];
+  featured?: boolean;
+};
+
+function adminPassword() {
+  const value = process.env.ADMIN_PASSWORD?.trim();
+  if (value) return value;
+  return process.env.NODE_ENV === "production" ? "" : "padelmdq-dev";
+}
+
+function sign(exp: number) {
+  return crypto
+    .createHmac("sha256", adminPassword() || "unset")
+    .update(`admin:${exp}`)
+    .digest("base64url");
+}
+
+function makeToken() {
+  const exp = Date.now() + SESSION_MS;
+  return `${exp}.${sign(exp)}`;
+}
+
+function isValidToken(token: string | undefined) {
+  if (!token) return false;
+  const [rawExp, signature] = token.split(".");
+  const exp = Number(rawExp);
+  if (!Number.isFinite(exp) || exp < Date.now() || !signature) return false;
+  const expected = sign(exp);
+  if (signature.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+}
+
+function readCookie(req: Request, name: string) {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(rest.join("="));
+  }
+  return undefined;
+}
+
+function isHttps(req: Request) {
+  return req.secure || req.headers["x-forwarded-proto"] === "https";
+}
+
+function setSessionCookie(req: Request, res: Response, value: string, maxAgeMs: number) {
+  const parts = [
+    `${COOKIE}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
+    "SameSite=None",
+  ];
+  if (isHttps(req)) parts.push("Secure");
+  res.append("Set-Cookie", parts.join("; "));
+}
+
+function requireAdmin(req: Request, res: Response, next: () => void) {
+  if (!isValidToken(readCookie(req, COOKIE))) {
+    res.status(401).json({ error: "No autorizado" });
+    return;
+  }
+  next();
+}
+
+const attempts = new Map<string, { count: number; until: number }>();
+
+function rateLimited(ip: string) {
+  const entry = attempts.get(ip);
+  if (!entry) return false;
+  if (entry.until < Date.now()) {
+    attempts.delete(ip);
+    return false;
+  }
+  return entry.count >= 6;
+}
+
+function registerFailure(ip: string) {
+  const entry = attempts.get(ip) ?? { count: 0, until: 0 };
+  entry.count += 1;
+  entry.until = Date.now() + 1000 * 60 * 15;
+  attempts.set(ip, entry);
+}
+
+function parseBase64Image(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const { mime, data } = value as { mime?: unknown; data?: unknown };
+  if (typeof mime !== "string" || typeof data !== "string") return null;
+  const allowed = ["image/webp", "image/png", "image/jpeg"];
+  if (!allowed.includes(mime)) return null;
+  const clean = data.replace(/^data:[^;]+;base64,/, "");
+  if (!/^[A-Za-z0-9+/=\s]+$/.test(clean)) return null;
+  const buffer = Buffer.from(clean, "base64");
+  if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) return null;
+  return { mime, data: buffer.toString("base64") };
+}
+
+function slugify(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")
+    .slice(0, 150);
+}
+
+function toNumber(value: unknown, fallback = 0) {
+  const parsed = typeof value === "string" ? Number(value.replace(/[^\d.-]/g, "")) : Number(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : fallback;
+}
+
+function toPositiveDecimal(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed =
+    typeof value === "string" ? Number(value.replace(",", ".").replace(/[^\d.-]/g, "")) : Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Number(parsed.toFixed(4)) : null;
+}
+
+function resolveDynamicArsPrice(row: Pick<ProductRow, "price" | "priceUsd" | "priceOnRequest">, rate: number) {
+  if (row.priceOnRequest) return row.price;
+  const usd = toPositiveDecimal(row.priceUsd);
+  if (usd && rate > 0) {
+    return calculateArsFromUsd(usd, rate);
+  }
+  return row.price;
+}
+
+function toStringList(value: unknown) {
+  if (Array.isArray(value)) return value.map(String).filter(Boolean);
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function toSizeList(value: unknown): Array<number | string> {
+  const parseOne = (raw: unknown): number | string | null => {
+    const text = String(raw ?? "").trim();
+    if (!text) return null;
+    if (/^\d+$/.test(text)) {
+      const num = Number(text);
+      return num > 0 ? num : null;
+    }
+    return text.toUpperCase();
+  };
+  if (Array.isArray(value)) {
+    return value.map(parseOne).filter((v): v is number | string => v !== null);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map(parseOne)
+      .filter((v): v is number | string => v !== null);
+  }
+  return [];
+}
+
+function parseColors(value: unknown): ProductColorVariant[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((item, idx) => ({
+      name: String(item.name ?? "").trim(),
+      hex: String(item.hex ?? "#CCCCCC").trim(),
+      imageIndex: Math.max(0, toNumber(item.imageIndex, idx)),
+    }))
+    .filter((item) => item.name.length > 0);
+  return list.length ? list : null;
+}
+
+function parseSizeGuide(value: unknown): ProductSizeGuide | null {
+  if (!value || typeof value !== "object") return null;
+  const obj = value as Record<string, unknown>;
+  const title = String(obj.title ?? "").trim();
+  const columns = Array.isArray(obj.columns) ? obj.columns.map(String).filter(Boolean) : [];
+  const rows = Array.isArray(obj.rows)
+    ? obj.rows
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+        .map((r) => ({
+          label: String(r.label ?? "").trim(),
+          values: Array.isArray(r.values) ? r.values.map(String) : [],
+        }))
+        .filter((r) => r.label.length > 0 && r.values.length > 0)
+    : [];
+  if (!title || !columns.length || !rows.length) return null;
+  return {
+    title,
+    subtitle: obj.subtitle ? String(obj.subtitle).trim() : undefined,
+    note: obj.note ? String(obj.note).trim() : undefined,
+    diagramUrl: obj.diagramUrl ? String(obj.diagramUrl).trim() : undefined,
+    columns,
+    rows,
+  };
+}
+
+function parseSpecs(value: unknown) {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is { label: string; value: string } => Boolean(item))
+      .map((item) => ({ label: String(item.label ?? ""), value: String(item.value ?? "") }))
+      .filter((item) => item.label && item.value);
+  }
+  if (typeof value === "string") {
+    return value
+      .split("\n")
+      .map((line) => line.split(/[:|]/))
+      .map(([label, ...rest]) => ({ label: (label ?? "").trim(), value: rest.join(":").trim() }))
+      .filter((item) => item.label && item.value);
+  }
+  return [];
+}
+
+function normalizeProduct(
+  body: Record<string, unknown>,
+  fallback: ProductRow | undefined,
+  officialRate: number,
+) {
+  const name = String(body.name ?? fallback?.name ?? "").trim();
+  // En actualizaciones parciales (stock, visibilidad) se conserva el slug actual.
+  const slug = slugify(String(body.slug ?? "")) || fallback?.slug || slugify(name);
+  const priceOnRequest =
+    body.priceOnRequest === undefined
+      ? (fallback?.priceOnRequest ?? false)
+      : Boolean(body.priceOnRequest);
+  const currentUsd = toPositiveDecimal(fallback?.priceUsd);
+  const currentEffectiveArs = fallback
+    ? resolveDynamicArsPrice(fallback, officialRate)
+    : 0;
+  const explicitPriceProvided = body.price !== undefined;
+  const explicitUsdProvided = body.priceUsd !== undefined;
+  let price = Math.max(0, toNumber(body.price, fallback?.price ?? 0));
+  let priceUsd: number | null = currentUsd;
+  let priceUpdatedRate: number | null = toPositiveDecimal(fallback?.priceUpdatedRate);
+
+  if (priceOnRequest) {
+    priceUsd = null;
+    priceUpdatedRate = null;
+  } else if (explicitUsdProvided) {
+    const parsedUsd = toPositiveDecimal(body.priceUsd);
+    priceUsd = parsedUsd;
+    if (parsedUsd && officialRate > 0) {
+      price = calculateArsFromUsd(parsedUsd, officialRate);
+      priceUpdatedRate = officialRate;
+    }
+  } else if (explicitPriceProvided) {
+    // Solo recalcula la base USD si se cargó un producto nuevo o cambió el precio ARS vigente.
+    if (!fallback || price !== currentEffectiveArs || !currentUsd) {
+      if (price > 0 && officialRate > 0) {
+        priceUsd = calculateUsdFromArs(price, officialRate);
+        priceUpdatedRate = officialRate;
+      } else {
+        priceUsd = null;
+        priceUpdatedRate = null;
+      }
+    }
+  } else if (fallback && !currentUsd && price > 0 && officialRate > 0) {
+    priceUsd = calculateUsdFromArs(price, officialRate);
+    priceUpdatedRate = officialRate;
+  }
+
+  return {
+    slug: slug || `producto-${Date.now()}`,
+    name,
+    shortName: String(body.shortName ?? fallback?.shortName ?? "").trim() || name,
+    category: String(body.category ?? fallback?.category ?? "accesorios"),
+    brand: String(body.brand ?? fallback?.brand ?? "").trim() || "Padel Store",
+    price,
+    priceUsd: formatUsdDecimal(priceUsd),
+    priceUpdatedRate: formatUsdDecimal(priceUpdatedRate),
+    priceOnRequest,
+    stock: Math.max(0, toNumber(body.stock, fallback?.stock ?? 0)),
+    badge:
+      body.badge === undefined
+        ? (fallback?.badge ?? null)
+        : String(body.badge ?? "").trim() || null,
+    summary: String(body.summary ?? fallback?.summary ?? "").trim() || name,
+    description:
+      body.description === undefined
+        ? (fallback?.description ?? null)
+        : String(body.description ?? "").trim() || null,
+    shape:
+      body.shape === undefined ? (fallback?.shape ?? null) : String(body.shape ?? "").trim() || null,
+    balance:
+      body.balance === undefined ? (fallback?.balance ?? null) : String(body.balance ?? "").trim() || null,
+    core:
+      body.core === undefined ? (fallback?.core ?? null) : String(body.core ?? "").trim() || null,
+    material:
+      body.material === undefined
+        ? (fallback?.material ?? null)
+        : String(body.material ?? "").trim() || null,
+    levels: toStringList(body.levels ?? fallback?.levels ?? []),
+    sizes: toSizeList(body.sizes ?? fallback?.sizes ?? []),
+    colors:
+      body.colors === undefined
+        ? ((fallback?.colors as ProductColorVariant[] | null) ?? null)
+        : parseColors(body.colors),
+    sizeGuide:
+      body.sizeGuide === undefined
+        ? ((fallback?.sizeGuide as ProductSizeGuide | null) ?? null)
+        : parseSizeGuide(body.sizeGuide),
+    specs: parseSpecs(body.specs ?? fallback?.specs ?? []),
+    featured: body.featured === undefined ? (fallback?.featured ?? false) : Boolean(body.featured),
+    active: body.active === undefined ? (fallback?.active ?? true) : Boolean(body.active),
+    sortOrder: toNumber(body.sortOrder, fallback?.sortOrder ?? 0),
+  };
+}
+
+function imageUrl(id: number, updatedAt: Date | string) {
+  const stamp = new Date(updatedAt).getTime();
+  return `/api/images/${id}?v=${stamp}`;
+}
+
+async function publicCatalog(): Promise<{
+  products: PublicProduct[];
+  exchangeRate: OfficialExchangeRate;
+  updatedAt: string;
+}> {
+  const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+  if (!db) {
+    return {
+      products: [] as PublicProduct[],
+      exchangeRate,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  const rows = await db
+    .select()
+    .from(products)
+    .where(eq(products.active, true))
+    .orderBy(asc(products.sortOrder), asc(products.id));
+  const images = await db
+    .select({
+      id: productImages.id,
+      productId: productImages.productId,
+      sortOrder: productImages.sortOrder,
+      updatedAt: productImages.updatedAt,
+    })
+    .from(productImages)
+    .orderBy(asc(productImages.sortOrder), asc(productImages.id));
+
+  const byProduct = new Map<number, string[]>();
+  for (const image of images) {
+    const list = byProduct.get(image.productId) ?? [];
+    list.push(imageUrl(image.id, image.updatedAt));
+    byProduct.set(image.productId, list);
+  }
+
+  const catalog: PublicProduct[] = rows.map((row) => {
+    const urls = byProduct.get(row.id) ?? [];
+    const fallbackImage = `/products/${row.slug}.png`;
+    const priceUsd = row.priceOnRequest ? undefined : (toPositiveDecimal(row.priceUsd) ?? undefined);
+    const dynamicPrice = resolveDynamicArsPrice(row, exchangeRate.rate);
+    return {
+      slug: row.slug,
+      name: row.name,
+      shortName: row.shortName,
+      category: row.category,
+      brand: row.brand,
+      price: dynamicPrice,
+      priceUsd,
+      priceOnRequest: row.priceOnRequest,
+      image: urls[0] ?? fallbackImage,
+      images: urls.length ? urls : [fallbackImage],
+      stock: row.stock,
+      badge: row.badge ?? undefined,
+      summary: row.summary,
+      description: row.description ?? undefined,
+      shape: row.shape ?? undefined,
+      balance: row.balance ?? undefined,
+      core: row.core ?? undefined,
+      material: row.material ?? undefined,
+      levels: (row.levels as string[] | null) ?? [],
+      sizes:
+        Array.isArray(row.sizes) && row.sizes.length
+          ? (row.sizes as Array<number | string>)
+          : undefined,
+      colors:
+        Array.isArray(row.colors) && row.colors.length
+          ? (row.colors as ProductColorVariant[])
+          : undefined,
+      sizeGuide: (row.sizeGuide as ProductSizeGuide | null) ?? undefined,
+      specs: (row.specs as { label: string; value: string }[] | null) ?? [],
+      featured: row.featured,
+    };
+  });
+
+  return { products: catalog, exchangeRate, updatedAt: new Date().toISOString() };
+}
+
+export function createAdminRouter() {
+  const router = Router();
+
+  router.get("/public/exchange-rate", async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === "1";
+      const exchangeRate = await getOfficialUsdRate({ forceRefresh });
+      res.set("Cache-Control", "no-cache").json(exchangeRate);
+    } catch (error) {
+      console.error("[exchange-rate] failed", error);
+      res.status(500).json({ error: "No se pudo consultar la cotización oficial del BCRA" });
+    }
+  });
+
+  router.get("/public/catalog", async (_req, res) => {
+    try {
+      const catalog = await publicCatalog();
+      res.set("Cache-Control", "no-cache").json(catalog);
+    } catch (error) {
+      console.error("[catalog] failed", error);
+      res.status(500).json({ error: "No se pudo cargar el catálogo" });
+    }
+  });
+
+  router.get("/images/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+      res.status(400).end();
+      return;
+    }
+    const db = await getDb();
+    if (!db) {
+      res.status(503).end();
+      return;
+    }
+    const [image] = await db.select().from(productImages).where(eq(productImages.id, id)).limit(1);
+    if (!image) {
+      res.status(404).end();
+      return;
+    }
+    if (image.sourceUrl) {
+      try {
+        const remote = new URL(image.sourceUrl);
+        if (remote.protocol !== "https:" || remote.hostname !== "cdn.shopify.com") {
+          res.status(404).end();
+          return;
+        }
+        res.set("Cache-Control", "public, max-age=31536000, immutable").redirect(302, remote.toString());
+      } catch {
+        res.status(404).end();
+      }
+      return;
+    }
+    if (!image.data) {
+      res.status(404).end();
+      return;
+    }
+    const buffer = Buffer.from(image.data, "base64");
+    res
+      .set("Content-Type", image.mime)
+      .set("Cache-Control", "public, max-age=31536000, immutable")
+      .send(buffer);
+  });
+
+  router.post("/admin/login", (req, res) => {
+    const ip = req.ip ?? "unknown";
+    if (rateLimited(ip)) {
+      res.status(429).json({ error: "Demasiados intentos. Probá de nuevo en 15 minutos." });
+      return;
+    }
+    const expected = adminPassword();
+    if (!expected) {
+      res.status(500).json({ error: "Falta configurar la contraseña de administrador." });
+      return;
+    }
+    const provided = String(req.body?.password ?? "");
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!ok) {
+      registerFailure(ip);
+      res.status(401).json({ error: "Contraseña incorrecta" });
+      return;
+    }
+    attempts.delete(ip);
+    setSessionCookie(req, res, makeToken(), SESSION_MS);
+    res.json({ ok: true });
+  });
+
+  router.post("/admin/logout", (req, res) => {
+    setSessionCookie(req, res, "", 0);
+    res.json({ ok: true });
+  });
+
+  router.get("/admin/session", (req, res) => {
+    res.json({ authenticated: isValidToken(readCookie(req, COOKIE)) });
+  });
+
+  router.get("/admin/products", requireAdmin, async (_req, res) => {
+    const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const rows = await db
+      .select()
+      .from(products)
+      .orderBy(asc(products.sortOrder), asc(products.id));
+    const images = await db
+      .select({
+        id: productImages.id,
+        productId: productImages.productId,
+        updatedAt: productImages.updatedAt,
+      })
+      .from(productImages)
+      .orderBy(asc(productImages.sortOrder), asc(productImages.id));
+    const byProduct = new Map<number, { id: number; url: string }[]>();
+    for (const image of images) {
+      const list = byProduct.get(image.productId) ?? [];
+      list.push({ id: image.id, url: imageUrl(image.id, image.updatedAt) });
+      byProduct.set(image.productId, list);
+    }
+    res.json({
+      exchangeRate,
+      products: rows.map((row) => ({
+        ...row,
+        price: resolveDynamicArsPrice(row, exchangeRate.rate),
+        priceUsd: toPositiveDecimal(row.priceUsd),
+        images: byProduct.get(row.id) ?? [],
+      })),
+    });
+  });
+
+  router.post("/admin/products", requireAdmin, async (req, res) => {
+    const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const data = normalizeProduct(req.body ?? {}, undefined, exchangeRate.rate);
+    if (!data.name) {
+      res.status(400).json({ error: "El nombre es obligatorio" });
+      return;
+    }
+    try {
+      const [result] = await db.insert(products).values(data);
+      const productId = Number(result.insertId);
+      const image = parseBase64Image(req.body?.image);
+      if (image) {
+        await db.insert(productImages).values({ productId, mime: image.mime, data: image.data, sourceUrl: null });
+      }
+      res.json({ ok: true, id: productId, slug: data.slug });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      res
+        .status(code === "ER_DUP_ENTRY" ? 409 : 500)
+        .json({ error: code === "ER_DUP_ENTRY" ? "Ya existe un producto con ese slug" : "No se pudo guardar" });
+    }
+  });
+
+  router.put("/admin/products/:id", requireAdmin, async (req, res) => {
+    const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const id = Number(req.params.id);
+    const [current] = await db.select().from(products).where(eq(products.id, id)).limit(1);
+    if (!current) {
+      res.status(404).json({ error: "Producto inexistente" });
+      return;
+    }
+    const data = normalizeProduct(req.body ?? {}, current, exchangeRate.rate);
+    try {
+      await db.update(products).set(data).where(eq(products.id, id));
+      const image = parseBase64Image(req.body?.image);
+      if (image) {
+        const [existing] = await db
+          .select({ id: productImages.id })
+          .from(productImages)
+          .where(and(eq(productImages.productId, id), eq(productImages.sortOrder, 0)))
+          .limit(1);
+        if (existing) {
+          await db
+            .update(productImages)
+            .set({ mime: image.mime, data: image.data, sourceUrl: null })
+            .where(eq(productImages.id, existing.id));
+        } else {
+          await db.insert(productImages).values({ productId: id, mime: image.mime, data: image.data, sourceUrl: null });
+        }
+      }
+      res.json({ ok: true, slug: data.slug });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      res
+        .status(code === "ER_DUP_ENTRY" ? 409 : 500)
+        .json({ error: code === "ER_DUP_ENTRY" ? "Ya existe un producto con ese slug" : "No se pudo guardar" });
+    }
+  });
+
+  router.delete("/admin/products/:id", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const id = Number(req.params.id);
+    await db.delete(productImages).where(eq(productImages.productId, id));
+    await db.delete(products).where(eq(products.id, id));
+    res.json({ ok: true });
+  });
+
+  router.post("/admin/products/:id/images", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const id = Number(req.params.id);
+    const image = parseBase64Image(req.body?.image);
+    if (!image) {
+      res.status(400).json({ error: "Imagen inválida (usá JPG, PNG o WebP de hasta 6 MB)" });
+      return;
+    }
+    const result = await db.transaction(async (tx) => {
+      const [product] = await tx
+        .select({ id: products.id })
+        .from(products)
+        .where(eq(products.id, id))
+        .for("update");
+      if (!product) return "missing";
+      const [{ total }] = await tx
+        .select({ total: sql<number>`count(*)` })
+        .from(productImages)
+        .where(eq(productImages.productId, id));
+      if (Number(total) >= 10) return "full";
+      await tx.insert(productImages).values({
+        productId: id,
+        mime: image.mime,
+        data: image.data,
+        sourceUrl: null,
+        sortOrder: Number(total),
+      });
+      return "added";
+    });
+    if (result === "missing") {
+      res.status(404).json({ error: "Producto no encontrado" });
+      return;
+    }
+    if (result === "full") {
+      res.status(400).json({ error: "Máximo 10 imágenes por producto" });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete("/admin/images/:id", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    await db.delete(productImages).where(eq(productImages.id, Number(req.params.id)));
+    res.json({ ok: true });
+  });
+
+  return router;
+}

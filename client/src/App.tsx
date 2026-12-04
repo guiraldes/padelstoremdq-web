@@ -1,0 +1,87 @@
+import { Suspense, lazy, useEffect } from "react";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Route, Switch, useLocation } from "wouter";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ThemeProvider } from "./contexts/ThemeContext";
+import { CartProvider } from "./context/CartContext";
+import { CurrencyProvider } from "./context/CurrencyContext";
+import Header from "./components/Header";
+import Footer from "./components/Footer";
+import CartDrawer from "./components/CartDrawer";
+import WhatsAppFab from "./components/WhatsAppFab";
+import Home from "./pages/Home";
+
+const Shop = lazy(() => import("./pages/Shop"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Offers = lazy(() => import("./pages/Offers"));
+const Advisor = lazy(() => import("./pages/Advisor"));
+const About = lazy(() => import("./pages/About"));
+const Contact = lazy(() => import("./pages/Contact"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+function ScrollToTop() {
+  const [location] = useLocation();
+
+  useEffect(() => {
+    if (location.includes("#")) return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [location]);
+
+  return null;
+}
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="h-10 w-10 animate-spin rounded-full border border-ivory/15 border-t-gold" />
+    </div>
+  );
+}
+
+function Router() {
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/tienda" component={Shop} />
+        <Route path="/tienda/:categoria" component={Shop} />
+        <Route path="/producto/:slug" component={ProductDetail} />
+        <Route path="/ofertas" component={Offers} />
+        <Route path="/asesor" component={Advisor} />
+        <Route path="/nosotros" component={About} />
+        <Route path="/contacto" component={Contact} />
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
+  );
+}
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider defaultTheme="dark" switchable>
+        <CurrencyProvider>
+        <TooltipProvider>
+          <CartProvider>
+            <Toaster />
+            <ScrollToTop />
+            <div className="flex min-h-screen flex-col">
+              <Header />
+              <main className="flex-1">
+                <Router />
+              </main>
+              <Footer />
+              <CartDrawer />
+              <WhatsAppFab />
+            </div>
+          </CartProvider>
+        </TooltipProvider>
+        </CurrencyProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;
