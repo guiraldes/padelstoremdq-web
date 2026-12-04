@@ -290,14 +290,16 @@ export default function PosApp() {
               Vaciar
             </button>
           ) : null}
-          <button
-            type="button"
-            className="btn btn-ghost px-2 py-1.5 lg:hidden"
-            onClick={() => setTicketOpen(false)}
-            aria-label="Cerrar"
-          >
-            <X size={16} />
-          </button>
+          <span className="lg:hidden">
+            <button
+              type="button"
+              className="btn btn-ghost px-2 py-1.5"
+              onClick={() => setTicketOpen(false)}
+              aria-label="Cerrar"
+            >
+              <X size={16} />
+            </button>
+          </span>
         </div>
       </div>
 
@@ -579,13 +581,15 @@ export default function PosApp() {
 
       {view === "vender" ? (
         <>
-          <button
-            type="button"
-            onClick={() => setTicketOpen(true)}
-            className="btn btn-gold fixed inset-x-4 bottom-4 z-30 py-3.5 text-base shadow-xl lg:hidden"
-          >
-            <ShoppingCart size={18} /> Venta ({units}) · {money(total)}
-          </button>
+          <div className="fixed inset-x-4 bottom-4 z-30 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setTicketOpen(true)}
+              className="btn btn-gold w-full py-3.5 text-base shadow-xl"
+            >
+              <ShoppingCart size={18} /> Ver venta y cobrar ({units}) · {money(total)}
+            </button>
+          </div>
           {ticketOpen ? (
             <div className="fixed inset-0 z-40 bg-panel lg:hidden">{ticket}</div>
           ) : null}
@@ -727,9 +731,14 @@ function SalesView({ notify, onChanged }: { notify: (t: string, e?: boolean) => 
                   #{sale.id} · {timeAr(sale.createdAt)} · {methodLabel(sale.paymentMethod)}
                   {sale.status !== "ok" ? <span className="ml-2 text-red-300">ANULADA</span> : null}
                 </p>
+                <p className="mt-0.5 text-sm text-paper/80">
+                  {sale.items
+                    .map((item) => `${item.qty > 1 ? `${item.qty} x ` : ""}${item.name}${item.size ? ` (talle ${item.size})` : ""}`)
+                    .join(" · ") || "—"}
+                </p>
                 <p className="text-xs text-paper/45">
                   {sale.itemsCount} u.{sale.customerName ? ` · ${sale.customerName}` : ""}
-                  {sale.discountPct ? ` · desc. ${sale.discountPct}%` : ""}
+                  {sale.discountPct ? ` · desc. ${sale.discountPct}%` : ""} · tocá para ver el detalle
                 </p>
               </div>
               <span className="text-base font-semibold text-gold">{money(sale.total)}</span>

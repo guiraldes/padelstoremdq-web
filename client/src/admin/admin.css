@@ -77,6 +77,8 @@ html.light {
 html.light .text-red-300 { color: #b42f2f; }
 html.light .text-emerald-300 { color: #1f7a3e; }
 
+/* En una capa: así las clases utilitarias (hidden, w-28, etc.) tienen prioridad. */
+@layer components {
 html,
 body {
   min-height: 100%;
@@ -306,4 +308,5 @@ table.admin-table {
 ::-webkit-scrollbar-thumb {
   background: var(--a-scroll);
   border-radius: 10px;
+}
 }
