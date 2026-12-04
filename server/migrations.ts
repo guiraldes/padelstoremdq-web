@@ -26,6 +26,12 @@ export async function ensureSchema() {
     await conn.query(
       "CREATE TABLE IF NOT EXISTS `site_settings` (`key` varchar(64) NOT NULL, `value` json DEFAULT NULL, `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (`key`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `sales` (`id` int NOT NULL AUTO_INCREMENT, `paymentMethod` varchar(30) NOT NULL, `currency` varchar(3) NOT NULL DEFAULT 'ARS', `rate` decimal(10,4) DEFAULT NULL, `subtotal` int NOT NULL, `discountPct` int NOT NULL DEFAULT 0, `total` int NOT NULL, `totalUsd` decimal(12,2) DEFAULT NULL, `itemsCount` int NOT NULL DEFAULT 0, `customerName` varchar(120) DEFAULT NULL, `customerPhone` varchar(40) DEFAULT NULL, `note` text, `status` varchar(12) NOT NULL DEFAULT 'ok', `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), KEY `sales_createdAt` (`createdAt`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `sale_items` (`id` int NOT NULL AUTO_INCREMENT, `saleId` int NOT NULL, `productId` int NOT NULL, `name` varchar(200) NOT NULL, `brand` varchar(80) DEFAULT NULL, `size` varchar(40) DEFAULT NULL, `qty` int NOT NULL, `unitPrice` int NOT NULL, PRIMARY KEY (`id`), KEY `sale_items_saleId` (`saleId`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
   } finally {
     await conn.end();
   }

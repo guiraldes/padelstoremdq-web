@@ -22,6 +22,7 @@ export default defineConfig({
       input: {
         main: path.resolve(import.meta.dirname, "client", "index.html"),
         admin: path.resolve(import.meta.dirname, "client", "admin.html"),
+        pos: path.resolve(import.meta.dirname, "client", "pos.html"),
       },
     },
   },

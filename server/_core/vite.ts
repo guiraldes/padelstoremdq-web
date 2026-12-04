@@ -30,7 +30,7 @@ export async function setupVite(app: Express, server: Server) {
         import.meta.dirname,
         "../..",
         "client",
-        url.startsWith("/admin") ? "admin.html" : "index.html"
+        url.startsWith("/admin") ? "admin.html" : url.startsWith("/pos") ? "pos.html" : "index.html"
       );
 
       // always reload the index.html file from disk incase it changes
@@ -64,6 +64,11 @@ export function serveStatic(app: Express) {
   // panel de administración: entrada separada del sitio público
   app.get(["/admin", "/admin/*"], (_req, res) => {
     res.sendFile(path.resolve(distPath, "admin.html"));
+  });
+
+  // punto de venta del local (app instalable)
+  app.get(["/pos", "/pos/*"], (_req, res) => {
+    res.sendFile(path.resolve(distPath, "pos.html"));
   });
 
   // the app's not-found page keeps a real 404 status for crawlers

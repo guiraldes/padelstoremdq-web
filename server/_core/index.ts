@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { createAdminRouter } from "../admin";
+import { createPosRouter } from "../pos";
 import { importBackupIfEmpty } from "../importBackup";
 import { ensureSchema } from "../migrations";
 import { downloadExternalImages } from "../downloadImages";
@@ -18,6 +19,7 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api", createAdminRouter());
+  app.use("/api", createPosRouter());
 
   // En desarrollo usa Vite; en producción sirve los archivos compilados
   if (process.env.NODE_ENV === "development") {

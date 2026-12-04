@@ -239,6 +239,9 @@ export default function AdminApp() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ThemeSwitch />
+            <a href="/pos" className="btn btn-gold">
+              <CircleDollarSign size={14} /> Caja
+            </a>
             <a href="/" target="_blank" rel="noreferrer" className="btn btn-ghost">
               <ExternalLink size={14} /> Ver tienda
             </a>

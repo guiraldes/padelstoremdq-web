@@ -116,3 +116,35 @@ export const siteSettings = mysqlTable("site_settings", {
   value: json("value"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/** Ventas del punto de venta (local). Los importes se guardan en pesos. */
+export const sales = mysqlTable("sales", {
+  id: int("id").autoincrement().primaryKey(),
+  paymentMethod: varchar("paymentMethod", { length: 30 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("ARS").notNull(),
+  rate: decimal("rate", { precision: 10, scale: 4 }),
+  subtotal: int("subtotal").notNull(),
+  discountPct: int("discountPct").default(0).notNull(),
+  total: int("total").notNull(),
+  totalUsd: decimal("totalUsd", { precision: 12, scale: 2 }),
+  itemsCount: int("itemsCount").default(0).notNull(),
+  customerName: varchar("customerName", { length: 120 }),
+  customerPhone: varchar("customerPhone", { length: 40 }),
+  note: text("note"),
+  status: varchar("status", { length: 12 }).default("ok").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export const saleItems = mysqlTable("sale_items", {
+  id: int("id").autoincrement().primaryKey(),
+  saleId: int("saleId").notNull(),
+  productId: int("productId").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  brand: varchar("brand", { length: 80 }),
+  size: varchar("size", { length: 40 }),
+  qty: int("qty").notNull(),
+  unitPrice: int("unitPrice").notNull(),
+});
+
+export type SaleRow = typeof sales.$inferSelect;
+export type SaleItemRow = typeof saleItems.$inferSelect;

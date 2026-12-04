@@ -151,7 +151,7 @@ function setSessionCookie(req: Request, res: Response, value: string, maxAgeMs: 
   res.append("Set-Cookie", parts.join("; "));
 }
 
-function requireAdmin(req: Request, res: Response, next: () => void) {
+export function requireAdmin(req: Request, res: Response, next: () => void) {
   if (!isValidToken(readCookie(req, COOKIE))) {
     res.status(401).json({ error: "No autorizado" });
     return;
