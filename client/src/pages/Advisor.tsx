@@ -3,11 +3,11 @@ import { Link } from "wouter";
 import { ArrowLeft, ArrowRight, ArrowUpRight, RotateCcw, Sparkles } from "lucide-react";
 import {
   formatARS,
-  transferPrice,
   whatsappLink,
   type Level,
   type Product,
   isUsdDisplay,
+  displayPrice,
 } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 import ProductCard from "@/components/ProductCard";
@@ -300,7 +300,7 @@ export default function Advisor() {
                       <div className="flex items-center justify-between gap-5 sm:flex-col sm:items-end">
                         <div className="text-right">
                           <p className="font-display text-xl text-gold">
-                            {formatARS(transferPrice(product.price))}
+                            {formatARS(displayPrice(product.price))}
                           </p>
                           <p className="font-mono text-[8px] uppercase tracking-[0.1em] text-ivory/35">
                             {isUsdDisplay() ? "solo de contado" : "con transferencia"}

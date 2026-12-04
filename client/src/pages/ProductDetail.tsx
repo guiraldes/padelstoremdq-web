@@ -34,6 +34,7 @@ import {
   whatsappLink,
   type Product,
   isUsdDisplay,
+  displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { useCatalogLoaded, useProducts } from "@/data/catalog";
@@ -276,8 +277,8 @@ export default function ProductDetail() {
   const category = getCategory(product.category);
   const priceOnRequest = Boolean(product.priceOnRequest);
   const soldOut = !priceOnRequest && product.stock === 0;
-  const transfer = transferPrice(product.price);
-  const savings = product.price - transfer;
+  const transfer = displayPrice(product.price);
+  const savings = product.price - transferPrice(product.price);
   const completeSpecs = buildCompleteSpecs(product, category?.label);
 
   const findSpec = (candidates: string[]) => {

@@ -4,10 +4,10 @@ import { Link } from "wouter";
 import {
   formatARS,
   installment,
-  transferPrice,
   whatsappLink,
   type Product,
   isUsdDisplay,
+  displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 
@@ -210,7 +210,7 @@ export default function ProductCard({ product }: { product: Product }) {
           ) : (
             <>
               <p className="font-display text-xl leading-none text-ivory sm:text-2xl">
-                {formatARS(transferPrice(product.price))}
+                {formatARS(displayPrice(product.price))}
               </p>
               <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/45 sm:text-[10px]">
                 {isUsdDisplay() ? "solo de contado" : "con transferencia"}

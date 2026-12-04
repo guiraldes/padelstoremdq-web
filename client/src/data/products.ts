@@ -615,6 +615,9 @@ export const isUsdDisplay = () => displayCurrency === "USD";
 
 export const transferPrice = (price: number) => Math.round(price * 0.8);
 
+/** Precio destacado: en pesos, el de transferencia (20% OFF); en dólares, el de lista (contado). */
+export const displayPrice = (price: number) => (isUsdDisplay() ? price : transferPrice(price));
+
 export const installment = (price: number, months = 6) =>
   Math.round(price / months);
 

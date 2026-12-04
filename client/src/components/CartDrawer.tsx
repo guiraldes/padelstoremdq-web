@@ -4,10 +4,10 @@ import { Minus, Plus, ShoppingBag, Trash2, X, Truck, Store } from "lucide-react"
 import {
   formatARS,
   installment,
-  transferPrice,
   whatsappLink,
   WHATSAPP_NUMBER,
   isUsdDisplay,
+  displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 
@@ -60,7 +60,7 @@ export default function CartDrawer() {
       lines,
       "",
       ...(isUsdDisplay()
-        ? [`Total de contado: ${formatARS(transferTotal)}`]
+        ? [`Total de contado: ${formatARS(listTotal)}`]
         : [
             `Subtotal de lista: ${formatARS(listTotal)}`,
             `Total con 20% OFF por transferencia: ${formatARS(transferTotal)}`,
@@ -223,7 +223,7 @@ export default function CartDrawer() {
                             </div>
                             <div className="text-right">
                               <p className="text-sm font-bold text-ivory">
-                                {formatARS(transferPrice(entry.product.price) * entry.qty)}
+                                {formatARS(displayPrice(entry.product.price) * entry.qty)}
                               </p>
                               <p className="text-[10px] text-ivory/35 line-through">
                                 {formatARS(entry.product.price * entry.qty)}
@@ -260,7 +260,7 @@ export default function CartDrawer() {
                     <div className="flex justify-between border-t border-ivory/10 pt-3">
                       <span className="font-display text-xl text-ivory">Total</span>
                       <span className="font-display text-2xl text-gold">
-                        {formatARS(transferTotal)}
+                        {formatARS(isUsdDisplay() ? listTotal : transferTotal)}
                       </span>
                     </div>
                     <p className="text-[11px] text-ivory/40">
