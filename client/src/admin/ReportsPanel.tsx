@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { categories, marginOf, money, percent, usd, type AdminProduct } from "./api";
+import SalesReport from "./SalesReport";
 
 type Filter = "todos" | "con-stock" | "sin-stock";
 
@@ -11,6 +12,34 @@ const filters: { value: Filter; label: string }[] = [
 ];
 
 export default function ReportsPanel({ products }: { products: AdminProduct[] }) {
+  const [section, setSection] = useState<"stock" | "ventas">("stock");
+  return (
+    <div>
+      <div className="mb-5 flex gap-2">
+        {(
+          [
+            ["stock", "Stock y productos"],
+            ["ventas", "Ventas"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setSection(value)}
+            className={`rounded-xl border px-4 py-2 text-sm font-medium ${
+              section === value ? "border-gold bg-gold text-[#0b0b0d]" : "border-line text-paper/70 hover:text-paper"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "ventas" ? <SalesReport /> : <StockReport products={products} />}
+    </div>
+  );
+}
+
+function StockReport({ products }: { products: AdminProduct[] }) {
   const [filter, setFilter] = useState<Filter>("todos");
   const [category, setCategory] = useState("todas");
 

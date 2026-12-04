@@ -4,6 +4,16 @@ import { products, saleItems, sales } from "../drizzle/schema";
 import { requireAdmin } from "./admin";
 import { getOfficialUsdRate } from "./bcra";
 import { getDb } from "./db";
+import { sheetsToXlsx, type XlsxCell } from "./reports";
+
+const METHOD_LABELS: Record<string, string> = {
+  efectivo: "Efectivo",
+  transferencia: "Transferencia",
+  debito: "Débito",
+  credito: "Crédito",
+  mercadopago: "Mercado Pago",
+  dolares: "Dólares",
+};
 
 /**
  * Punto de venta del local. Usa la misma base que la tienda: cada venta descuenta
@@ -142,14 +152,9 @@ export function createPosRouter() {
     }
   });
 
-  router.get("/pos/sales", requireAdmin, async (req, res) => {
+  async function loadSales(start: Date, end: Date) {
     const db = await getDb();
-    if (!db) {
-      res.status(503).json({ error: "Base de datos no disponible" });
-      return;
-    }
-    const days = clampInt(req.query.dias ?? 1, 1, 366);
-    const { start, end } = dayRange(String(req.query.fecha ?? ""), days);
+    if (!db) return null;
     const list = await db
       .select()
       .from(sales)
@@ -171,17 +176,113 @@ export function createPosRouter() {
       entry.total += sale.total;
       byMethod[sale.paymentMethod] = entry;
     }
-    res.json({
+    // Productos más vendidos (solo ventas no anuladas)
+    const validIds = new Set(valid.map((sale) => sale.id));
+    const top = new Map<string, { name: string; brand: string | null; qty: number; total: number }>();
+    for (const item of items) {
+      if (!validIds.has(item.saleId)) continue;
+      const key = `${item.productId}`;
+      const entry = top.get(key) ?? { name: item.name, brand: item.brand, qty: 0, total: 0 };
+      entry.qty += item.qty;
+      entry.total += item.qty * item.unitPrice;
+      top.set(key, entry);
+    }
+    return {
       from: start.toISOString(),
       to: end.toISOString(),
       summary: {
         count: valid.length,
+        cancelled: list.length - valid.length,
         total: valid.reduce((t, sale) => t + sale.total, 0),
         units: valid.reduce((t, sale) => t + sale.itemsCount, 0),
         byMethod,
       },
+      topProducts: [...top.values()].sort((a, b) => b.qty - a.qty || b.total - a.total).slice(0, 15),
       sales: list.map((sale) => ({ ...sale, items: bySale.get(sale.id) ?? [] })),
-    });
+    };
+  }
+
+  router.get("/pos/sales", requireAdmin, async (req, res) => {
+    const days = clampInt(req.query.dias ?? 1, 1, 366);
+    const { start, end } = dayRange(String(req.query.fecha ?? ""), days);
+    const data = await loadSales(start, end);
+    if (!data) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    res.json(data);
+  });
+
+  router.get("/pos/sales/export.xlsx", requireAdmin, async (req, res) => {
+    const days = clampInt(req.query.dias ?? 1, 1, 366);
+    const fecha = String(req.query.fecha ?? "");
+    const { start, end } = dayRange(fecha, days);
+    const data = await loadSales(start, end);
+    if (!data) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const h = (v: string): XlsxCell => ({ v, s: 1 });
+    const ars = (v: number): XlsxCell => ({ v, s: 2 });
+    const when = (d: Date) =>
+      new Intl.DateTimeFormat("es-AR", {
+        timeZone: "America/Argentina/Buenos_Aires",
+        dateStyle: "short",
+        timeStyle: "short",
+      }).format(new Date(d));
+    const salesRows: XlsxCell[][] = [
+      [h("N°"), h("Fecha"), h("Medio de pago"), h("Productos"), h("Unidades"), h("Subtotal"), h("Desc. %"), h("Total"), h("Cliente"), h("Teléfono"), h("Estado"), h("Nota")],
+      ...data.sales.map((sale) => [
+        sale.id,
+        when(sale.createdAt),
+        METHOD_LABELS[sale.paymentMethod] ?? sale.paymentMethod,
+        sale.items.map((item) => `${item.qty} x ${item.name}${item.size ? ` (talle ${item.size})` : ""}`).join(" · "),
+        sale.itemsCount,
+        ars(sale.subtotal),
+        sale.discountPct,
+        ars(sale.total),
+        sale.customerName ?? "",
+        sale.customerPhone ?? "",
+        sale.status === "ok" ? "OK" : "Anulada",
+        sale.note ?? "",
+      ]),
+    ];
+    const itemRows: XlsxCell[][] = [
+      [h("N° venta"), h("Fecha"), h("Producto"), h("Marca"), h("Talle"), h("Cant."), h("Precio unit."), h("Importe"), h("Estado")],
+      ...data.sales.flatMap((sale) =>
+        sale.items.map((item) => [
+          sale.id,
+          when(sale.createdAt),
+          item.name,
+          item.brand ?? "",
+          item.size ?? "",
+          item.qty,
+          ars(item.unitPrice),
+          ars(item.unitPrice * item.qty),
+          sale.status === "ok" ? "OK" : "Anulada",
+        ]),
+      ),
+    ];
+    const summaryRows: XlsxCell[][] = [
+      [{ v: "Padel Store MDQ · Ventas del local", s: 5 }],
+      [`Período: ${when(start)} a ${when(new Date(end.getTime() - 60000))}`],
+      [],
+      [h("Medio de pago"), h("Ventas"), h("Total")],
+      ...Object.entries(data.summary.byMethod).map(([key, value]) => [METHOD_LABELS[key] ?? key, value.count, ars(value.total)]),
+      [{ v: "Total", s: 8 }, { v: data.summary.count, s: 8 }, { v: data.summary.total, s: 6 }],
+      [],
+      [`Unidades vendidas: ${data.summary.units} · Ventas anuladas: ${data.summary.cancelled}`],
+    ];
+    const name = `ventas-${fecha || "hoy"}-${days}d.xlsx`;
+    res.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.set("Content-Disposition", `attachment; filename="${name}"`);
+    res.send(
+      sheetsToXlsx([
+        { name: "Resumen", rows: summaryRows, widths: [22, 12, 18] },
+        { name: "Ventas", rows: salesRows, widths: [7, 16, 15, 60, 9, 14, 8, 14, 20, 16, 10, 30], freezeRow: 1 },
+        { name: "Detalle", rows: itemRows, widths: [9, 16, 50, 16, 8, 7, 14, 14, 10], freezeRow: 1 },
+      ]),
+    );
   });
 
   router.post("/pos/sales/:id/anular", requireAdmin, async (req, res) => {

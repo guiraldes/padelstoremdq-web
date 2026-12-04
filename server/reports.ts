@@ -275,6 +275,15 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
+/** Planilla simple a partir de filas. Estilos: 1 encabezado, 2 pesos, 3 dólares, 5 título. */
+export function sheetsToXlsx(
+  sheets: { name: string; rows: Cell[][]; widths: number[]; freezeRow?: number }[],
+): Buffer {
+  return buildXlsx(sheets.map((sheet) => ({ name: sheet.name, xml: sheetXml(sheet.rows, sheet.widths, sheet.freezeRow) })));
+}
+
+export type XlsxCell = Cell;
+
 export function reportToXlsx(report: Report): Buffer {
   const h = (v: string) => ({ v, s: 1 });
   const ars = (v: number | null) => ({ v, s: 2 });
@@ -352,11 +361,13 @@ export function reportToXlsx(report: Report): Buffer {
     ]),
   ];
 
-  const sheets = [
+  return buildXlsx([
     { name: "Resumen", xml: sheetXml(summaryRows, [26, 12, 12, 12, 12, 20, 20, 20]) },
     { name: "Productos", xml: sheetXml(productRows, [14, 16, 52, 8, 12, 9, 14, 14, 15, 14, 18, 19], 1) },
-  ];
+  ]);
+}
 
+function buildXlsx(sheets: { name: string; xml: string }[]): Buffer {
   const files = [
     {
       name: "[Content_Types].xml",
