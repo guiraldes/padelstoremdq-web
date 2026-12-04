@@ -87,11 +87,8 @@ const num = (value: string) => {
 
 export default function ProductEditor({ product, exchangeRate, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(product));
-  /** Qué precio editó el usuario: en dólares (o costo/margen) o directo en pesos. */
-  const [priceSource, setPriceSource] = useState<"usd" | "ars" | null>(null);
 
   const fromUsd = (priceUsd: number | null, patch: Partial<FormState>) => {
-    setPriceSource("usd");
     setForm((prev) => ({
       ...prev,
       ...patch,
@@ -128,18 +125,6 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
     fromUsd(price, { priceUsd: value, ...(m === null ? {} : { marginPct: (m * 100).toFixed(1) }) });
   };
 
-  const changePriceArs = (value: string) => {
-    setPriceSource("ars");
-    const ars = num(value.replace(/\./g, ""));
-    const priceUsd = ars && exchangeRate > 0 ? ars / exchangeRate : null;
-    const m = marginOf(priceUsd, num(form.costUsd));
-    setForm((prev) => ({
-      ...prev,
-      price: value,
-      priceUsd: priceUsd ? priceUsd.toFixed(2) : prev.priceUsd,
-      marginPct: m === null ? prev.marginPct : (m * 100).toFixed(1),
-    }));
-  };
   const [image, setImage] = useState<UploadImage | null>(null);
   const [gallery, setGallery] = useState<UploadImage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -184,13 +169,17 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
       setError("El nombre del producto es obligatorio.");
       return;
     }
+    if (!form.priceOnRequest && !(num(form.priceUsd) ?? 0)) {
+      setError("Cargá el precio de lista en dólares (o marcá “Consultar precio”).");
+      return;
+    }
     setBusy(true);
     setError("");
     const { priceUsd: priceUsdText, marginPct: _margin, costUsd: costText, ...rest } = form;
     const payload = {
       ...rest,
       costUsd: num(costText),
-      ...(priceSource === "usd" && num(priceUsdText) ? { priceUsd: num(priceUsdText) } : {}),
+      ...(!form.priceOnRequest && num(priceUsdText) ? { priceUsd: num(priceUsdText) } : {}),
       price: Number(form.price.replace(/[^\d]/g, "")) || 0,
       stock: Number(form.stock.replace(/[^\d]/g, "")) || 0,
       specs: form.specs,
@@ -395,19 +384,20 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     />
                   </div>
                   <div>
-                    <label>Precio lista (ARS)</label>
+                    <label>En pesos (automático)</label>
                     <input
-                      className={field}
-                      inputMode="numeric"
-                      value={form.price}
-                      onChange={(e) => changePriceArs(e.target.value)}
+                      className={`${field} opacity-70`}
+                      readOnly
+                      tabIndex={-1}
+                      value={form.price ? money(Number(form.price.replace(/[^\d]/g, "")) || 0) : "—"}
                     />
                   </div>
                 </div>
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50">
-                  Cargá el costo y el margen y el precio se calcula solo (o escribí el precio y se calcula el
-                  margen). El precio en pesos sigue al dólar oficial BCRA
-                  {exchangeRate > 0 ? ` (hoy $ ${Math.round(exchangeRate)})` : ""}.
+                  El precio se carga en dólares. Cargá el costo y el margen y se calcula solo, o escribí el
+                  precio y se calcula el margen. En la tienda se pasa a pesos automáticamente con el dólar
+                  oficial BCRA{exchangeRate > 0 ? ` (hoy $ ${Math.round(exchangeRate)})` : ""} y se actualiza
+                  cuando cambia la cotización.
                   {num(form.costUsd) && num(form.priceUsd)
                     ? ` Ganancia por unidad: US$ ${((num(form.priceUsd) ?? 0) - (num(form.costUsd) ?? 0)).toFixed(2)}.`
                     : ""}

@@ -385,10 +385,8 @@ export default function AdminApp() {
                       "Por consulta"
                     ) : (
                       <>
-                        {money(product.price)}
-                        {product.priceUsd ? (
-                          <span className="block text-xs text-paper/40">{usd(product.priceUsd)}</span>
-                        ) : null}
+                        {product.priceUsd ? usd(product.priceUsd) : "—"}
+                        <span className="block text-xs text-paper/40">{money(product.price)}</span>
                       </>
                     )}
                   </td>
