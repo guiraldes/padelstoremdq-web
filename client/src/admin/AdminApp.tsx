@@ -42,6 +42,7 @@ export default function AdminApp() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("todas");
+  const [brand, setBrand] = useState("todas");
   const [editor, setEditor] = useState<{ open: boolean; product: AdminProduct | null }>({
     open: false,
     product: null,
@@ -115,10 +116,10 @@ export default function AdminApp() {
   };
 
   const remove = async (product: AdminProduct) => {
-    if (!window.confirm(`¿Eliminar "${product.name}"? Esta acción no se puede deshacer.`)) return;
+    if (!window.confirm(`¿Borrar la publicación "${product.name}"?\n\nSe elimina de la tienda junto con sus fotos y no se puede deshacer. Si solo querés sacarla un tiempo, usá "Oculto".`)) return;
     try {
       await api(`/admin/products/${product.id}`, { method: "DELETE" });
-      notify("Producto eliminado");
+      notify("Publicación borrada");
       void loadProducts();
     } catch (error) {
       notify((error as Error).message, true);
@@ -129,14 +130,30 @@ export default function AdminApp() {
     const term = query.trim().toLowerCase();
     return products.filter((product) => {
       const matchesCategory = category === "todas" || product.category === category;
+      const matchesBrand = brand === "todas" || product.brand === brand;
       const matchesStock =
         stockFilter === "todos" || (stockFilter === "con" ? product.stock > 0 : product.stock <= 0);
       const matchesTerm =
         !term ||
         `${product.name} ${product.brand} ${product.slug}`.toLowerCase().includes(term);
-      return matchesCategory && matchesStock && matchesTerm;
+      return matchesCategory && matchesBrand && matchesStock && matchesTerm;
     });
-  }, [products, query, category, stockFilter]);
+  }, [products, query, category, brand, stockFilter]);
+
+  /** Cantidad de productos por categoría y marcas (con cantidad) de la categoría elegida. */
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of products) counts.set(product.category, (counts.get(product.category) ?? 0) + 1);
+    return counts;
+  }, [products]);
+  const brands = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of products) {
+      if (category !== "todas" && product.category !== category) continue;
+      counts.set(product.brand, (counts.get(product.brand) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "es"));
+  }, [products, category]);
 
   const stats = useMemo(() => {
     const withStock = products.filter((product) => product.stock > 0).length;
@@ -306,18 +323,6 @@ export default function AdminApp() {
             />
           </div>
           <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="w-auto rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm text-paper outline-none focus:border-gold"
-          >
-            <option value="todas">Todas las categorías</option>
-            {categories.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <select
             value={stockFilter}
             onChange={(event) => setStockFilter(event.target.value as StockFilter)}
             className="w-auto rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm text-paper outline-none focus:border-gold"
@@ -335,7 +340,60 @@ export default function AdminApp() {
           </button>
         </div>
 
-        <div className="card mt-5 overflow-x-auto">
+        <div className="mt-5 flex flex-wrap gap-2">
+          {[{ slug: "todas", label: "Todas" }, ...categories].map((item) => {
+            const count = item.slug === "todas" ? products.length : categoryCounts.get(item.slug) ?? 0;
+            if (item.slug !== "todas" && !count) return null;
+            const active = category === item.slug;
+            return (
+              <button
+                key={item.slug}
+                type="button"
+                onClick={() => {
+                  setCategory(item.slug);
+                  setBrand("todas");
+                }}
+                className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
+                  active
+                    ? "border-gold bg-gold text-[#0b0b0d]"
+                    : "border-line bg-panel-2 text-paper/75 hover:border-gold/60 hover:text-paper"
+                }`}
+              >
+                {item.label} <span className={active ? "opacity-70" : "text-paper/40"}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {brands.length > 1 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[0.68rem] uppercase tracking-[0.18em] text-paper/40">Marca</span>
+            {[["todas", 0] as [string, number], ...brands].map(([name, count]) => {
+              const active = brand === name;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => setBrand(name)}
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                    active
+                      ? "border-gold bg-gold/15 text-gold"
+                      : "border-line text-paper/60 hover:border-gold/50 hover:text-paper"
+                  }`}
+                >
+                  {name === "todas" ? "Todas" : name}
+                  {name === "todas" ? null : <span className="ml-1 text-paper/35">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <p className="mt-4 text-xs text-paper/45">
+          Mostrando {filtered.length} de {products.length} productos
+        </p>
+
+        <div className="card mt-2 overflow-x-auto">
           <table className="admin-table">
             <thead>
               <tr>
@@ -443,17 +501,15 @@ export default function AdminApp() {
                         type="button"
                         className="btn btn-ghost px-2.5 py-1.5"
                         onClick={() => setEditor({ open: true, product })}
-                        aria-label="Editar"
                       >
-                        <Pencil size={14} />
+                        <Pencil size={14} /> Editar
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger px-2.5 py-1.5"
                         onClick={() => void remove(product)}
-                        aria-label="Eliminar"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={14} /> Borrar
                       </button>
                     </div>
                   </td>
