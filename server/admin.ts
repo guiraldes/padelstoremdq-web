@@ -32,6 +32,10 @@ type PublicProduct = {
   price: number;
   priceUsd?: number;
   priceOnRequest: boolean;
+  /** Descuento extra por promoción (%). price y priceUsd ya lo traen aplicado. */
+  promoPct?: number;
+  /** Precio de lista en pesos antes de la promoción. */
+  listPrice?: number;
   image: string;
   images: string[];
   stock: number;
@@ -368,6 +372,10 @@ function normalizeProduct(
       body.costUsd === undefined
         ? (fallback?.costUsd ?? null)
         : formatUsdDecimal(toPositiveDecimal(body.costUsd)),
+    promoPct:
+      body.promoPct === undefined
+        ? (fallback?.promoPct ?? 0)
+        : Math.min(90, Math.max(0, toNumber(body.promoPct, 0))),
     stock: Math.max(0, toNumber(body.stock, fallback?.stock ?? 0)),
     badge:
       body.badge === undefined
@@ -449,7 +457,10 @@ async function publicCatalog(): Promise<{
     const urls = byProduct.get(row.id) ?? [];
     const fallbackImage = `/products/${row.slug}.png`;
     const priceUsd = row.priceOnRequest ? undefined : (toPositiveDecimal(row.priceUsd) ?? undefined);
-    const dynamicPrice = resolveDynamicArsPrice(row, exchangeRate.rate);
+    const basePrice = resolveDynamicArsPrice(row, exchangeRate.rate);
+    const promo = !row.priceOnRequest && row.promoPct > 0 ? Math.min(90, row.promoPct) : 0;
+    const factor = 1 - promo / 100;
+    const dynamicPrice = promo ? Math.round(basePrice * factor) : basePrice;
     return {
       slug: row.slug,
       name: row.name,
@@ -457,8 +468,10 @@ async function publicCatalog(): Promise<{
       category: row.category,
       brand: row.brand,
       price: dynamicPrice,
-      priceUsd,
+      priceUsd: promo && priceUsd ? Number((priceUsd * factor).toFixed(4)) : priceUsd,
       priceOnRequest: row.priceOnRequest,
+      promoPct: promo || undefined,
+      listPrice: promo ? basePrice : undefined,
       image: urls[0] ?? fallbackImage,
       images: urls.length ? urls : [fallbackImage],
       stock: row.stock,

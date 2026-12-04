@@ -625,12 +625,26 @@ export default function ProductDetail() {
                     <p className="font-display text-[clamp(2.6rem,5vw,3.6rem)] leading-none text-gold">
                       {formatARS(transfer)}
                     </p>
+                    {product.promoPct ? (
+                      <p className="mt-3 inline-block bg-[#c8372d] px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-white">
+                        Promo −{product.promoPct}%
+                      </p>
+                    ) : null}
                     {isUsdDisplay() ? (
-                      <p className="mt-2 text-sm text-gold">Solo de contado</p>
+                      <p className="mt-2 text-sm text-ivory/45">
+                        {product.promoPct && product.listPrice ? (
+                          <>
+                            <span className="line-through">{formatARS(product.listPrice)}</span>{" "}
+                          </>
+                        ) : null}
+                        <span className="text-gold">Solo de contado</span>
+                      </p>
                     ) : (
                       <p className="mt-2 text-sm text-ivory/45">
-                        <span className="line-through">{formatARS(product.price)}</span>{" "}
-                        <span className="text-gold">20% OFF por transferencia</span>
+                        <span className="line-through">{formatARS(product.listPrice ?? product.price)}</span>{" "}
+                        <span className="text-gold">
+                          {product.promoPct ? `Promo ${product.promoPct}% + 20% OFF por transferencia` : "20% OFF por transferencia"}
+                        </span>
                       </p>
                     )}
                   </div>

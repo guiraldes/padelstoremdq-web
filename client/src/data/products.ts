@@ -31,6 +31,10 @@ export type Product = {
   price: number;
   priceUsd?: number;
   priceOnRequest?: boolean;
+  /** Descuento extra por promoción (%). price ya lo trae aplicado. */
+  promoPct?: number;
+  /** Precio de lista en pesos antes de la promoción. */
+  listPrice?: number;
   image: string;
   images?: string[];
   stock: number;

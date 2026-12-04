@@ -111,6 +111,11 @@ export default function ProductCard({ product }: { product: Product }) {
               {badge}
             </span>
           ) : null}
+          {product.promoPct && !priceOnRequest ? (
+            <span className="absolute right-3 top-3 bg-[#c8372d] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+              Promo −{product.promoPct}%
+            </span>
+          ) : null}
         </Link>
 
         {hasMultiple ? (
@@ -218,11 +223,15 @@ export default function ProductCard({ product }: { product: Product }) {
               <div className="mt-3 flex items-end justify-between gap-2">
                 {isUsdDisplay() ? (
                   <p className="text-[10px] leading-snug text-ivory/40 sm:text-[11px]">
+                    {product.promoPct && product.listPrice ? (
+                      <span className="line-through">{formatARS(product.listPrice)}</span>
+                    ) : null}
+                    {product.promoPct && soldOut ? " · " : null}
                     {soldOut ? "reponiendo stock" : null}
                   </p>
                 ) : (
                   <p className="text-[10px] leading-snug text-ivory/40 sm:text-[11px]">
-                    <span className="line-through">{formatARS(product.price)}</span>
+                    <span className="line-through">{formatARS(product.listPrice ?? product.price)}</span>
                     {!soldOut ? (
                       <>
                         {" · "}6 cuotas de {formatARS(installment(product.price))}

@@ -447,6 +447,11 @@ export default function AdminApp() {
                     ) : (
                       <>
                         {product.priceUsd ? usd(product.priceUsd) : "—"}
+                        {product.promoPct ? (
+                          <span className="ml-2 rounded-full bg-[#c8372d] px-2 py-0.5 text-[0.65rem] font-bold text-white">
+                            −{product.promoPct}%
+                          </span>
+                        ) : null}
                         <span className="block text-xs text-paper/40">{money(product.price)}</span>
                       </>
                     )}

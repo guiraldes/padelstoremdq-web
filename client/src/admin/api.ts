@@ -10,6 +10,7 @@ export type AdminProduct = {
   price: number;
   priceUsd?: number | null;
   costUsd?: number | null;
+  promoPct?: number;
   priceOnRequest: boolean;
   stock: number;
   badge: string | null;

@@ -67,6 +67,8 @@ export const products = mysqlTable("products", {
   priceUpdatedRate: decimal("priceUpdatedRate", { precision: 10, scale: 4 }),
   /** Costo del producto en USD. Privado: solo lo ve el administrador. */
   costUsd: decimal("costUsd", { precision: 10, scale: 4 }),
+  /** Descuento extra por promoción, en % (0 = sin promo). */
+  promoPct: int("promoPct").default(0).notNull(),
   priceOnRequest: boolean("priceOnRequest").default(false).notNull(),
   stock: int("stock").notNull().default(0),
   badge: varchar("badge", { length: 40 }),

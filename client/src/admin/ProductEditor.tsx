@@ -30,6 +30,7 @@ type FormState = {
   costUsd: string;
   marginPct: string;
   priceUsd: string;
+  promoPct: string;
   priceOnRequest: boolean;
   stock: string;
   badge: string;
@@ -60,6 +61,7 @@ function initialState(product: AdminProduct | null): FormState {
       return margin === null ? "" : (margin * 100).toFixed(1);
     })(),
     priceUsd: product?.priceUsd ? product.priceUsd.toFixed(2) : "",
+    promoPct: product?.promoPct ? String(product.promoPct) : "",
     priceOnRequest: product?.priceOnRequest ?? false,
     stock: product ? String(product.stock) : "1",
     badge: product?.badge ?? "",
@@ -179,6 +181,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
     const payload = {
       ...rest,
       costUsd: num(costText),
+      promoPct: Math.min(90, Math.max(0, Math.round(num(form.promoPct) ?? 0))),
       ...(!form.priceOnRequest && num(priceUsdText) ? { priceUsd: num(priceUsdText) } : {}),
       price: Number(form.price.replace(/[^\d]/g, "")) || 0,
       stock: Number(form.stock.replace(/[^\d]/g, "")) || 0,
@@ -404,6 +407,42 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                   {" "}Con transferencia: {money(Math.round((Number(form.price.replace(/[^\d]/g, "")) || 0) * 0.8))}.
                   {" "}El costo y el margen no se publican.
                 </p>
+
+                <div className="mt-4 border-t border-gold/20 pt-4">
+                  <label>Promoción: descuento extra (%)</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[0, 10, 15, 20, 25, 30].map((pct) => {
+                      const active = (Math.round(num(form.promoPct) ?? 0)) === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => update("promoPct", pct ? String(pct) : "")}
+                          className={`rounded-full border px-3 py-1 text-xs ${
+                            active ? "border-gold bg-gold/15 text-gold" : "border-line text-paper/60 hover:text-paper"
+                          }`}
+                        >
+                          {pct ? `${pct}%` : "Sin promo"}
+                        </button>
+                      );
+                    })}
+                    <input
+                      className="w-24 rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-sm text-paper outline-none focus:border-gold"
+                      inputMode="numeric"
+                      placeholder="Otro %"
+                      value={form.promoPct}
+                      onChange={(e) => update("promoPct", e.target.value.replace(/[^\d]/g, "").slice(0, 2))}
+                    />
+                  </div>
+                  {(num(form.promoPct) ?? 0) > 0 && num(form.priceUsd) ? (
+                    <p className="mt-2 text-[0.7rem] text-paper/60">
+                      En la tienda se ve con la etiqueta “Promo −{Math.round(num(form.promoPct) ?? 0)}%” y el precio de
+                      lista tachado. Precio con promo: US$ {((num(form.priceUsd) ?? 0) * (1 - Math.min(90, num(form.promoPct) ?? 0) / 100)).toFixed(2)}
+                      {" "}({money(Math.round((Number(form.price.replace(/[^\d]/g, "")) || 0) * (1 - Math.min(90, num(form.promoPct) ?? 0) / 100)))}). El 20% por
+                      transferencia se suma aparte.
+                    </p>
+                  ) : null}
+                </div>
               </div>
               <div>
                 <label>Stock</label>
