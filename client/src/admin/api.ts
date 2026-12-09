@@ -65,9 +65,10 @@ export async function processImage(file: File): Promise<UploadImage> {
 
 export const categories = [
   { slug: "paletas", label: "Paletas" },
-  { slug: "calzado", label: "Calzado" },
+  { slug: "calzado", label: "Zapatillas" },
   { slug: "bolsos", label: "Bolsos" },
-  { slug: "indumentaria", label: "Indumentaria" },
+  { slug: "indumentaria", label: "Ropa" },
+  { slug: "pelotas", label: "Pelotas" },
   { slug: "accesorios", label: "Accesorios" },
 ];
 

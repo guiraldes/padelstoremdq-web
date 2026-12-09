@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Menu, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
+import { ChevronRight, Menu, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
 import { categories, whatsappLink } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -8,10 +8,15 @@ import SearchOverlay from "./SearchOverlay";
 import ThemeToggle from "./ThemeToggle";
 import CurrencyToggle from "./CurrencyToggle";
 
-const navItems = [
+/** Menú principal: Novedades, categorías, Marcas, Más vendidos y Outlet. */
+const navItems: { href: string; label: string; highlight?: boolean; secondary?: boolean }[] = [
+  { href: "/tienda?orden=novedades", label: "Novedades", highlight: true },
   ...categories.map((c) => ({ href: `/tienda/${c.slug}`, label: c.label })),
-  { href: "/asesor", label: "Asesor" },
-  { href: "/nosotros", label: "Nosotros" },
+  { href: "/marcas", label: "Marcas" },
+  { href: "/tienda?orden=mas-vendidos", label: "Más vendidos" },
+  { href: "/tienda?outlet=1", label: "Outlet" },
+  { href: "/asesor", label: "Asesor", secondary: true },
+  { href: "/nosotros", label: "Nosotros", secondary: true },
 ];
 
 /** Mensajes de la cinta superior: se editan y se pausan desde el panel (/admin → Sitio). */
@@ -107,13 +112,17 @@ export default function Header() {
             />
           </Link>
 
-          <nav className="hidden items-center gap-5 xl:flex" aria-label="Categorías">
-            {navItems.map((item) => (
+          <nav className="hidden items-center gap-4 xl:flex" aria-label="Categorías">
+            {navItems.filter((item) => !item.secondary).map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative py-2 text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors ${
-                  isActive(item.href) ? "text-gold" : "text-ivory/70 hover:text-ivory"
+                className={`relative py-2 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+                  item.highlight
+                    ? "rounded-full bg-gold px-3 py-1 text-on-gold"
+                    : isActive(item.href)
+                      ? "text-gold"
+                      : "text-ivory/70 hover:text-ivory"
                 }`}
               >
                 {item.label}
@@ -173,20 +182,26 @@ export default function Header() {
 
         <div
           className={`overflow-hidden border-t border-ivory/10 bg-ink transition-[max-height] duration-500 xl:hidden ${
-            open ? "max-h-[520px]" : "max-h-0"
+            open ? "max-h-[85vh] overflow-y-auto" : "max-h-0"
           }`}
         >
           <nav className="container flex flex-col py-4" aria-label="Menú móvil">
-            {navItems.map((item, index) => (
+            {navItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center justify-between border-b border-ivory/8 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-ivory/85"
+                className={`flex items-center justify-between border-b border-ivory/8 py-3.5 ${
+                  item.secondary
+                    ? "text-xs font-semibold uppercase tracking-[0.14em] text-ivory/55"
+                    : "text-lg font-semibold text-ivory/90"
+                }`}
               >
-                <span className={isActive(item.href) ? "text-gold" : ""}>{item.label}</span>
-                <span className="font-mono text-[10px] text-ivory/30">
-                  0{index + 1}
-                </span>
+                {item.highlight ? (
+                  <span className="rounded-full bg-gold px-4 py-1 text-base font-bold text-on-gold">{item.label}</span>
+                ) : (
+                  <span className={isActive(item.href) ? "text-gold" : ""}>{item.label}</span>
+                )}
+                <ChevronRight className="h-5 w-5 text-ivory/50" />
               </Link>
             ))}
             <ThemeToggle withLabel />

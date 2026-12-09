@@ -9,7 +9,7 @@ import { getDb } from "./db";
  */
 
 const ALLOWED_HOSTS = new Set(["padelproshop.com", "www.padelproshop.com"]);
-const CATEGORIES = new Set(["paletas", "calzado", "bolsos", "indumentaria", "accesorios"]);
+const CATEGORIES = new Set(["paletas", "calzado", "bolsos", "indumentaria", "pelotas", "accesorios"]);
 const BUNDLE_WORDS = /\b(pack|combo|duo|dúo|tr[ií]o|set)\b/i;
 const IMAGE_LIMIT = 6;
 /** Qué productos aceptar en cada categoría (por tipo o título), por si la tienda mezcla. */
@@ -17,6 +17,7 @@ const CATEGORY_MATCH: Record<string, RegExp> = {
   bolsos: /paleter|mochil|bols|funda|\bbag\b|neceser|portapal/i,
   paletas: /\b(pala|paleta)\b/i,
   calzado: /zapatill|calzado|shoe/i,
+  pelotas: /pelota|\bball/i,
   indumentaria:
     /remera|camiseta|short|falda|pollera|buzo|campera|pantal|vestido|\btop\b|musculosa|medias|calcet|gorra|gorro|chomba|polo|sudadera|sweat|chaqueta|calza|leggin/i,
 };

@@ -50,9 +50,10 @@ export type Report = {
 
 export const CATEGORY_LABELS: Record<string, string> = {
   paletas: "Paletas",
-  calzado: "Calzado",
+  calzado: "Zapatillas",
   bolsos: "Bolsos",
-  indumentaria: "Indumentaria",
+  indumentaria: "Ropa",
+  pelotas: "Pelotas",
   accesorios: "Accesorios",
 };
 

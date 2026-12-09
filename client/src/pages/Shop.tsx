@@ -13,10 +13,12 @@ import { useProducts } from "@/data/catalog";
 import ProductCard from "@/components/ProductCard";
 import Reveal from "@/components/Reveal";
 
-type SortKey = "relevancia" | "precio-asc" | "precio-desc" | "nombre";
+type SortKey = "relevancia" | "novedades" | "mas-vendidos" | "precio-asc" | "precio-desc" | "nombre";
 
 const sortOptions: { value: SortKey; label: string }[] = [
   { value: "relevancia", label: "Relevancia" },
+  { value: "novedades", label: "Más nuevos" },
+  { value: "mas-vendidos", label: "Más vendidos" },
   { value: "precio-asc", label: "Menor precio" },
   { value: "precio-desc", label: "Mayor precio" },
   { value: "nombre", label: "Nombre A-Z" },
@@ -26,7 +28,12 @@ export default function Shop() {
   const params = useParams<{ categoria?: string }>();
   const search = useSearch();
   const [, navigate] = useLocation();
-  const initialBrand = new URLSearchParams(search).get("brand");
+  const query = new URLSearchParams(search);
+  const initialBrand = query.get("brand");
+  const orderParam = query.get("orden");
+  const initialSort: SortKey =
+    orderParam === "novedades" || orderParam === "mas-vendidos" ? orderParam : "relevancia";
+  const outlet = query.get("outlet") === "1";
 
   const activeCategory = params.categoria as CategorySlug | undefined;
   const category = getCategory(activeCategory);
@@ -39,15 +46,15 @@ export default function Shop() {
   );
   const [maxPrice, setMaxPrice] = useState(priceBounds.max);
   const [onlyStock, setOnlyStock] = useState(false);
-  const [sort, setSort] = useState<SortKey>("relevancia");
+  const [sort, setSort] = useState<SortKey>(initialSort);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     setSelectedBrands(initialBrand ? [initialBrand] : []);
     setMaxPrice(priceBounds.max);
     setOnlyStock(false);
-    setSort("relevancia");
-  }, [initialBrand, activeCategory]);
+    setSort(initialSort);
+  }, [initialBrand, activeCategory, initialSort]);
 
   useEffect(() => {
     document.body.style.overflow = filtersOpen ? "hidden" : "";
@@ -66,6 +73,7 @@ export default function Shop() {
   const filtered = useMemo(() => {
     const list = products.filter((product) => {
       if (activeCategory && product.category !== activeCategory) return false;
+      if (outlet && !product.promoPct) return false;
       if (selectedBrands.length && !selectedBrands.includes(product.brand)) return false;
       if (!product.priceOnRequest && product.price > maxPrice) return false;
       if (onlyStock && product.stock === 0) return false;
@@ -78,11 +86,16 @@ export default function Shop() {
         return sort === "precio-asc" ? a.price - b.price : b.price - a.price;
       }
       if (sort === "nombre") return a.shortName.localeCompare(b.shortName, "es");
+      if (sort === "novedades") return (b.addedAt ?? 0) - (a.addedAt ?? 0);
+      if (sort === "mas-vendidos") {
+        const score = (p: typeof a) => (p.soldUnits ?? 0) * 10 + (p.featured ? 5 : 0) + (p.stock > 0 ? 1 : 0);
+        return score(b) - score(a);
+      }
       if (a.stock === 0 && b.stock > 0) return 1;
       if (b.stock === 0 && a.stock > 0) return -1;
       return 0;
     });
-  }, [activeCategory, selectedBrands, maxPrice, onlyStock, sort]);
+  }, [activeCategory, selectedBrands, maxPrice, onlyStock, sort, outlet]);
 
   const toggleBrand = (brand: string) => {
     setSelectedBrands((prev) =>
@@ -94,15 +107,31 @@ export default function Shop() {
     setSelectedBrands([]);
     setMaxPrice(priceBounds.max);
     setOnlyStock(false);
-    setSort("relevancia");
+    setSort(initialSort);
     if (initialBrand) navigate(activeCategory ? `/tienda/${activeCategory}` : "/tienda");
   };
 
   const activeFilters =
     selectedBrands.length + (onlyStock ? 1 : 0) + (maxPrice < priceBounds.max ? 1 : 0);
 
-  const title = category ? category.label : "Todo el catálogo";
-  const description = category
+  const title = outlet
+    ? "Outlet"
+    : category
+      ? category.label
+      : initialSort === "novedades"
+        ? "Novedades"
+        : initialSort === "mas-vendidos"
+          ? "Más vendidos"
+          : initialBrand
+            ? initialBrand
+            : "Todo el catálogo";
+  const description = outlet
+    ? "Productos en promoción, con descuento extra por tiempo limitado."
+    : initialSort === "novedades" && !category
+      ? "Lo último que entró a la tienda."
+      : initialSort === "mas-vendidos" && !category
+        ? "Lo que más se llevan nuestros clientes."
+        : category
     ? category.blurb
     : "Paletas, calzado, bolsos y accesorios de pádel de las marcas que están en cancha. Precios con 20% OFF por transferencia y 6 cuotas sin interés.";
 

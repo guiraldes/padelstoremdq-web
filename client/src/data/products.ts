@@ -3,6 +3,7 @@ export type CategorySlug =
   | "calzado"
   | "bolsos"
   | "indumentaria"
+  | "pelotas"
   | "accesorios";
 
 export type Level = "Principiante" | "Intermedio" | "Avanzado";
@@ -35,6 +36,10 @@ export type Product = {
   promoPct?: number;
   /** Precio de lista en pesos antes de la promoción. */
   listPrice?: number;
+  /** Fecha de alta (ms). */
+  addedAt?: number;
+  /** Unidades vendidas en el local (90 días). */
+  soldUnits?: number;
   image: string;
   images?: string[];
   stock: number;
@@ -79,10 +84,17 @@ export const categories: {
   },
   {
     slug: "calzado",
-    label: "Calzado",
+    label: "Zapatillas",
     eyebrow: "El piso",
     blurb: "Agarre y amortiguación para sintético y polvo de ladrillo.",
     image: "/products/img_0411-e50597005c0fc9cbab17799347089136.png",
+  },
+  {
+    slug: "indumentaria",
+    label: "Ropa",
+    eyebrow: "El detalle",
+    blurb: "Remeras, shorts, buzos y accesorios de las marcas que están en cancha.",
+    image: "/products/munequeras-cortas-nox-blanco-rojo-1-b5a21617502cf2dfeb17642815755067-1024-1024-2db3094157473df76f17776501222250.png",
   },
   {
     slug: "bolsos",
@@ -92,17 +104,17 @@ export const categories: {
     image: "/products/img_0286-4bf1a26dcd5a5ae69117794051216248.png",
   },
   {
-    slug: "indumentaria",
-    label: "Indumentaria",
-    eyebrow: "El detalle",
-    blurb: "Muñequeras y básicos de las marcas que están en cancha.",
-    image: "/products/munequeras-cortas-nox-blanco-rojo-1-b5a21617502cf2dfeb17642815755067-1024-1024-2db3094157473df76f17776501222250.png",
+    slug: "pelotas",
+    label: "Pelotas",
+    eyebrow: "El punto",
+    blurb: "Tubos de pelotas de las marcas que se usan en los torneos.",
+    image: "/img/ball-detail.webp",
   },
   {
     slug: "accesorios",
     label: "Accesorios",
     eyebrow: "El resto",
-    blurb: "Grips, pelotas y repuestos a pedido. Decinos qué necesitás.",
+    blurb: "Grips, protectores y repuestos. Decinos qué necesitás.",
     image: "/img/ball-detail.webp",
   },
 ];

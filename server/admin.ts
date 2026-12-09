@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { getDb } from "./db";
@@ -6,6 +6,8 @@ import {
   productImages,
   products,
   siteSettings,
+  saleItems,
+  sales,
   type ProductColorVariant,
   type ProductRow,
   type ProductSizeGuide,
@@ -37,6 +39,10 @@ type PublicProduct = {
   promoPct?: number;
   /** Precio de lista en pesos antes de la promoción. */
   listPrice?: number;
+  /** Fecha de alta (ms), para "Novedades". */
+  addedAt?: number;
+  /** Unidades vendidas en el local (últimos 90 días), para "Más vendidos". */
+  soldUnits?: number;
   image: string;
   images: string[];
   stock: number;
@@ -454,6 +460,20 @@ async function publicCatalog(): Promise<{
     byProduct.set(image.productId, list);
   }
 
+  // Unidades vendidas en la caja en los últimos 90 días (ventas no anuladas).
+  const soldById = new Map<number, number>();
+  try {
+    const sold = await db
+      .select({ productId: saleItems.productId, units: sql<number>`SUM(${saleItems.qty})` })
+      .from(saleItems)
+      .innerJoin(sales, eq(sales.id, saleItems.saleId))
+      .where(and(eq(sales.status, "ok"), gte(sales.createdAt, new Date(Date.now() - 90 * 24 * 60 * 60 * 1000))))
+      .groupBy(saleItems.productId);
+    for (const row of sold) soldById.set(row.productId, Number(row.units) || 0);
+  } catch {
+    /* si las tablas de ventas no están, "Más vendidos" usa los destacados */
+  }
+
   const catalog: PublicProduct[] = rows.map((row) => {
     const urls = byProduct.get(row.id) ?? [];
     const fallbackImage = `/products/${row.slug}.png`;
@@ -473,6 +493,8 @@ async function publicCatalog(): Promise<{
       priceOnRequest: row.priceOnRequest,
       promoPct: promo || undefined,
       listPrice: promo ? basePrice : undefined,
+      addedAt: row.createdAt ? new Date(row.createdAt).getTime() : undefined,
+      soldUnits: soldById.get(row.id) || undefined,
       image: urls[0] ?? fallbackImage,
       images: urls.length ? urls : [fallbackImage],
       stock: row.stock,

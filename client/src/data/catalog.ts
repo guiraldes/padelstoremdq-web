@@ -22,6 +22,8 @@ type ApiProduct = {
   priceOnRequest?: boolean;
   promoPct?: number;
   listPrice?: number;
+  addedAt?: number;
+  soldUnits?: number;
   image: string;
   images: string[];
   stock: number;
@@ -63,6 +65,8 @@ function mapProduct(item: ApiProduct): Product {
     priceOnRequest: item.priceOnRequest,
     promoPct: item.promoPct,
     listPrice: item.listPrice,
+    addedAt: item.addedAt,
+    soldUnits: item.soldUnits,
     image: item.image,
     images: item.images,
     stock: item.stock,

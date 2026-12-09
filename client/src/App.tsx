@@ -18,6 +18,7 @@ const Offers = lazy(() => import("./pages/Offers"));
 const Advisor = lazy(() => import("./pages/Advisor"));
 const About = lazy(() => import("./pages/About"));
 const Contact = lazy(() => import("./pages/Contact"));
+const Brands = lazy(() => import("./pages/Brands"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 function ScrollToTop() {
@@ -48,6 +49,7 @@ function Router() {
         <Route path="/tienda/:categoria" component={Shop} />
         <Route path="/producto/:slug" component={ProductDetail} />
         <Route path="/ofertas" component={Offers} />
+        <Route path="/marcas" component={Brands} />
         <Route path="/asesor" component={Advisor} />
         <Route path="/nosotros" component={About} />
         <Route path="/contacto" component={Contact} />
