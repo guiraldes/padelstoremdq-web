@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { createAdminRouter } from "../admin";
 import { createPosRouter } from "../pos";
+import { importFromEnv } from "../shopifyImport";
 import { importBackupIfEmpty } from "../importBackup";
 import { ensureSchema } from "../migrations";
 import { downloadExternalImages } from "../downloadImages";
@@ -35,6 +36,7 @@ async function startServer() {
     console.log(`Server listening on port ${port}`);
     // En segundo plano: el sitio ya responde mientras se bajan las fotos
     void downloadExternalImages().catch(error => console.error("[fotos] Error:", error));
+    importFromEnv();
   });
 }
 

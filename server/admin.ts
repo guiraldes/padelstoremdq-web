@@ -18,6 +18,7 @@ import {
   type OfficialExchangeRate,
 } from "./bcra";
 import { buildReport, reportToPdf, reportToXlsx, type ReportFilter } from "./reports";
+import { getImportStatus, startShopifyImport } from "./shopifyImport";
 
 const COOKIE = "psm_admin";
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
@@ -790,6 +791,19 @@ export function createAdminRouter() {
     } catch {
       res.status(500).json({ error: "No se pudo guardar" });
     }
+  });
+
+  router.post("/admin/import/shopify", requireAdmin, (req, res) => {
+    try {
+      startShopifyImport(String(req.body?.url ?? ""), String(req.body?.category ?? ""));
+      res.json({ ok: true, status: getImportStatus() });
+    } catch (error) {
+      res.status(400).json({ error: (error as Error).message });
+    }
+  });
+
+  router.get("/admin/import/status", requireAdmin, (_req, res) => {
+    res.json(getImportStatus());
   });
 
   router.get("/admin/reports/:format", requireAdmin, async (req, res) => {

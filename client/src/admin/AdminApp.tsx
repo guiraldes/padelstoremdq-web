@@ -25,6 +25,7 @@ import {
 import ProductEditor from "./ProductEditor";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
+import ImportPanel from "./ImportPanel";
 import ThemeSwitch from "./ThemeSwitch";
 
 type Tab = "productos" | "informes" | "sitio";
@@ -274,7 +275,12 @@ export default function AdminApp() {
 
       <main className="mx-auto max-w-7xl px-5 pt-8">
         {tab === "informes" ? <ReportsPanel products={products} /> : null}
-        {tab === "sitio" ? <SitePanel notify={notify} /> : null}
+        {tab === "sitio" ? (
+          <>
+            <SitePanel notify={notify} />
+            <ImportPanel notify={notify} onDone={loadProducts} />
+          </>
+        ) : null}
         {tab === "productos" ? (
         <>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

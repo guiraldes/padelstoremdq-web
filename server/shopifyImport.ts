@@ -1,0 +1,250 @@
+import { productImages, products } from "../drizzle/schema";
+import { getDb } from "./db";
+
+/**
+ * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
+ * "precio a consultar" y sin stock. No copia precios ni descripciones comerciales.
+ * Las fotos se guardan en la base (si una no se puede bajar, queda enlazada al CDN).
+ */
+
+const ALLOWED_HOSTS = new Set(["padelproshop.com", "www.padelproshop.com"]);
+const CATEGORIES = new Set(["paletas", "calzado", "bolsos", "indumentaria", "accesorios"]);
+const BUNDLE_WORDS = /\b(pack|combo|duo|dúo|tr[ií]o|set)\b/i;
+const IMAGE_LIMIT = 6;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+
+type ShopifyProduct = {
+  title: string;
+  handle: string;
+  vendor?: string;
+  product_type?: string;
+  images?: { src: string }[];
+};
+
+export type ImportStatus = {
+  running: boolean;
+  collection: string;
+  category: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  found: number;
+  created: number;
+  skipped: number;
+  images: number;
+  imagesLinked: number;
+  message: string;
+  error: string | null;
+};
+
+let status: ImportStatus = {
+  running: false,
+  collection: "",
+  category: "",
+  startedAt: null,
+  finishedAt: null,
+  found: 0,
+  created: 0,
+  skipped: 0,
+  images: 0,
+  imagesLinked: 0,
+  message: "",
+  error: null,
+};
+
+export const getImportStatus = () => status;
+
+const normalizeName = (value: string) =>
+  value
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\+/g, " plus ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const slugify = (value: string) =>
+  value
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")
+    .slice(0, 145);
+
+/** Valida la URL de la colección y devuelve la base para leer su products.json. */
+export function parseCollectionUrl(raw: string) {
+  const url = new URL(raw.trim());
+  if (url.protocol !== "https:" || !ALLOWED_HOSTS.has(url.hostname)) {
+    throw new Error("Solo se puede importar desde https://padelproshop.com");
+  }
+  const match = url.pathname.match(/^(\/[a-z]{2}(?:-[a-z]{2})?)?\/collections\/([a-z0-9-]+)/i);
+  if (!match) throw new Error("La dirección tiene que ser de una colección (…/collections/nombre)");
+  return `https://${url.hostname}${match[1] ?? ""}/collections/${match[2]}/products.json`;
+}
+
+async function fetchCollection(feedUrl: string) {
+  const all: ShopifyProduct[] = [];
+  for (let page = 1; page <= 12; page++) {
+    const response = await fetch(`${feedUrl}?limit=250&page=${page}`, {
+      signal: AbortSignal.timeout(30_000),
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`La tienda respondió ${response.status}`);
+    const data = (await response.json()) as { products?: ShopifyProduct[] };
+    const list = data.products ?? [];
+    all.push(...list);
+    if (list.length < 250) break;
+  }
+  return all;
+}
+
+async function downloadImage(src: string) {
+  const url = new URL(src.startsWith("//") ? `https:${src}` : src);
+  if (url.protocol !== "https:" || url.hostname !== "cdn.shopify.com") return null;
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) return null;
+  const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!IMAGE_TYPES.has(mime)) return null;
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > MAX_IMAGE_BYTES) return null;
+  return { mime, data: buffer.toString("base64"), url: url.toString() };
+}
+
+/** Lanza la importación en segundo plano. Devuelve enseguida; el avance se lee con getImportStatus. */
+export function startShopifyImport(collectionUrl: string, category: string) {
+  if (status.running) throw new Error("Ya hay una importación en curso");
+  if (!CATEGORIES.has(category)) throw new Error("Categoría inválida");
+  const feedUrl = parseCollectionUrl(collectionUrl);
+  status = {
+    running: true,
+    collection: collectionUrl,
+    category,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    found: 0,
+    created: 0,
+    skipped: 0,
+    images: 0,
+    imagesLinked: 0,
+    message: "Leyendo la colección…",
+    error: null,
+  };
+  void runImport(feedUrl, category)
+    .catch((error) => {
+      console.error("[importar] Error:", error);
+      status.error = (error as Error).message;
+      status.message = "La importación se cortó";
+    })
+    .finally(() => {
+      status.running = false;
+      status.finishedAt = new Date().toISOString();
+      console.log(
+        `[importar] Fin: ${status.created} productos nuevos, ${status.skipped} ya existían, ${status.images} fotos guardadas, ${status.imagesLinked} enlazadas.`,
+      );
+    });
+}
+
+async function runImport(feedUrl: string, category: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Base de datos no disponible");
+
+  const source = (await fetchCollection(feedUrl)).filter((item) => item.title && !BUNDLE_WORDS.test(item.title));
+  status.found = source.length;
+  console.log(`[importar] ${source.length} productos en ${feedUrl}`);
+
+  const existing = await db.select({ name: products.name, slug: products.slug, brand: products.brand }).from(products);
+  const names = new Set(existing.map((row) => normalizeName(row.name)));
+  const slugs = new Set(existing.map((row) => row.slug));
+  // Respeta cómo ya están escritas las marcas en la tienda (NOX, Bullpadel, etc.).
+  const brandCase = new Map(existing.map((row) => [row.brand.toLowerCase(), row.brand]));
+
+  let index = 0;
+  for (const item of source) {
+    index++;
+    status.message = `Cargando ${index} de ${source.length}: ${item.title}`;
+    const key = normalizeName(item.title);
+    if (names.has(key)) {
+      status.skipped++;
+      continue;
+    }
+    names.add(key);
+
+    const base = slugify(item.handle || item.title) || `${category}-${Date.now()}`;
+    let slug = base;
+    for (let n = 2; slugs.has(slug); n++) slug = `${base.slice(0, 150)}-${n}`;
+    slugs.add(slug);
+
+    const vendor = String(item.vendor ?? "").trim();
+    const brand = brandCase.get(vendor.toLowerCase()) ?? (vendor.slice(0, 80) || "Sin marca");
+    const type = String(item.product_type ?? "").trim();
+    const shortName = item.title
+      .replace(/^(?:paletero|mochila|funda|bolso|bolsa)\s+(?:de\s+p[aá]del\s+)?/i, "")
+      .trim();
+
+    const [inserted] = await db.insert(products).values({
+      slug,
+      name: item.title.slice(0, 200),
+      shortName: (shortName || item.title).slice(0, 120),
+      category,
+      brand,
+      price: 0,
+      priceOnRequest: true,
+      stock: 0,
+      badge: null,
+      summary: `${type ? `${type} ` : ""}${brand}. Consultanos por WhatsApp por precio, disponibilidad y detalles del modelo.`,
+      description: null,
+      shape: null,
+      balance: null,
+      core: null,
+      material: null,
+      levels: [],
+      sizes: null,
+      specs: [],
+      featured: false,
+      active: true,
+      sortOrder: 1000,
+    });
+    const productId = Number(inserted.insertId);
+    status.created++;
+
+    const sources = [...new Set((item.images ?? []).map((image) => image.src).filter(Boolean))].slice(0, IMAGE_LIMIT);
+    for (const [sortOrder, src] of sources.entries()) {
+      let row: { mime: string; data: string; sourceUrl: string | null } | null = null;
+      try {
+        const image = await downloadImage(src);
+        if (image) {
+          row = { mime: image.mime, data: image.data, sourceUrl: null };
+          status.images++;
+        }
+      } catch {
+        // si falla la descarga, queda enlazada al CDN
+      }
+      if (!row) {
+        try {
+          const url = new URL(src.startsWith("//") ? `https:${src}` : src);
+          if (url.protocol !== "https:" || url.hostname !== "cdn.shopify.com") continue;
+          row = { mime: "image/external", data: "", sourceUrl: url.toString() };
+          status.imagesLinked++;
+        } catch {
+          continue;
+        }
+      }
+      await db.insert(productImages).values({ productId, sortOrder, ...row });
+    }
+  }
+  status.message = `Listo: ${status.created} productos nuevos${status.skipped ? `, ${status.skipped} ya estaban cargados` : ""}.`;
+}
+
+/** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
+export function importFromEnv() {
+  const raw = process.env.IMPORT_SHOPIFY?.trim();
+  if (!raw) return;
+  const [url, category] = raw.split("|").map((part) => part.trim());
+  try {
+    startShopifyImport(url, category || "bolsos");
+  } catch (error) {
+    console.error("[importar] No se pudo iniciar:", (error as Error).message);
+  }
+}
+
