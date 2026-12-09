@@ -733,9 +733,14 @@ export function createAdminRouter() {
       return;
     }
     const id = Number(req.params.id);
-    await db.delete(productImages).where(eq(productImages.productId, id));
-    await db.delete(products).where(eq(products.id, id));
-    res.json({ ok: true });
+    try {
+      await db.delete(productImages).where(eq(productImages.productId, id));
+      await db.delete(products).where(eq(products.id, id));
+      res.json({ ok: true });
+    } catch (error) {
+      console.error("[admin] No se pudo borrar el producto", id, error);
+      res.status(500).json({ error: "No se pudo borrar. Probá de nuevo en un minuto." });
+    }
   });
 
   router.post("/admin/products/:id/images", requireAdmin, async (req, res) => {

@@ -30,6 +30,14 @@ export async function ensureSchema() {
       await conn.query("ALTER TABLE `products` ADD COLUMN `tags` json DEFAULT NULL");
       console.log("[esquema] Columna tags agregada a products");
     }
+    // Índice por producto en las fotos: acelera la tienda y evita bloqueos al borrar.
+    const [imgIdx] = await conn.query(
+      "SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_images' AND COLUMN_NAME = 'productId' LIMIT 1",
+    );
+    if (!(imgIdx as unknown[]).length) {
+      await conn.query("ALTER TABLE `product_images` ADD INDEX `product_images_productId` (`productId`)");
+      console.log("[esquema] Índice agregado a product_images.productId");
+    }
     await conn.query(
       "CREATE TABLE IF NOT EXISTS `site_settings` (`key` varchar(64) NOT NULL, `value` json DEFAULT NULL, `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (`key`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );

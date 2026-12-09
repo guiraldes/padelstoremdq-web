@@ -9,6 +9,11 @@ import { ensureSchema } from "../migrations";
 import { downloadExternalImages } from "../downloadImages";
 import { serveStatic, setupVite } from "./vite";
 
+// Un error suelto en una consulta no debe tirar abajo toda la tienda.
+process.on("unhandledRejection", (error) => {
+  console.error("[servidor] Error no controlado:", error);
+});
+
 async function startServer() {
   await importBackupIfEmpty().catch(error => console.error("[backup] Falló la importación:", error));
   await ensureSchema().catch(error => console.error("[esquema] No se pudo actualizar:", error));
