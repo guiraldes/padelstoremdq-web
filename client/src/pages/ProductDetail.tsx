@@ -24,6 +24,7 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import ShareButton from "@/components/ShareButton";
 import {
   formatARS,
   getCategory,
@@ -598,9 +599,12 @@ export default function ProductDetail() {
 
         {/* Info */}
         <div className="min-w-0 w-full">
-          <p className="eyebrow text-gold">
-            {product.brand} · {category?.label}
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="eyebrow pt-2 text-gold">
+              {product.brand} · {category?.label}
+            </p>
+            <ShareButton title={product.name} text={product.summary} />
+          </div>
           <h1 className="display mt-3 break-words pb-1 text-[clamp(1.9rem,7.2vw,3.6rem)] leading-[0.93] text-ivory">
             {product.shortName}
           </h1>

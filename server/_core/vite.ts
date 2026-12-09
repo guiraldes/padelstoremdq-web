@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { productShareHtml } from "../shareMeta";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -74,6 +75,21 @@ export function serveStatic(app: Express) {
   // the app's not-found page keeps a real 404 status for crawlers
   app.get("/404", (_req, res) => {
     res.status(404).sendFile(path.resolve(distPath, "index.html"));
+  });
+
+  // ficha de producto con vista previa para compartir (WhatsApp, Facebook, X)
+  app.get("/producto/:slug", async (req, res) => {
+    const file = path.resolve(distPath, "index.html");
+    try {
+      const template = await fs.promises.readFile(file, "utf-8");
+      const proto = String(req.headers["x-forwarded-proto"] ?? req.protocol).split(",")[0].trim();
+      const origin = `${proto}://${req.get("host")}`;
+      const html = await productShareHtml(template, req.params.slug, origin);
+      res.status(200).set({ "Content-Type": "text/html", "Cache-Control": "no-cache" }).end(html);
+    } catch (error) {
+      console.error("[compartir]", error);
+      res.sendFile(file);
+    }
   });
 
   // fall through to index.html if the file doesn't exist
