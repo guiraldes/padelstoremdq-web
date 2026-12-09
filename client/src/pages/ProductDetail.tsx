@@ -37,6 +37,7 @@ import {
   displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
+import { splitColor } from "@shared/colors";
 import { useCatalogLoaded, useProducts } from "@/data/catalog";
 import { useMoney } from "@/context/CurrencyContext";
 import ProductCard from "@/components/ProductCard";
@@ -692,6 +693,47 @@ export default function ProductDetail() {
             </p>
           </div>
 
+          {(() => {
+            // Otros colores del mismo modelo (cada color es una publicación aparte).
+            const own = splitColor(product.name);
+            if (!own.base) return null;
+            const siblings = catalog.filter(
+              (item) =>
+                item.category === product.category &&
+                item.brand === product.brand &&
+                splitColor(item.name).base === own.base,
+            );
+            if (siblings.length < 2) return null;
+            return (
+              <div className="mt-7">
+                <p className="eyebrow text-gold">
+                  Color{own.color ? `: ${own.color}` : ""}
+                  <span className="ml-2 text-ivory/40">· {siblings.length} opciones</span>
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {siblings.map((item) => {
+                    const active = item.slug === product.slug;
+                    const label = splitColor(item.name).color || item.shortName;
+                    return (
+                      <Link
+                        key={item.slug}
+                        href={`/producto/${item.slug}`}
+                        title={label}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex w-[76px] flex-col items-center gap-1 border p-1.5 transition-colors ${
+                          active ? "border-gold" : "border-ivory/15 hover:border-gold/60"
+                        }`}
+                      >
+                        <img src={item.image} alt={label} loading="lazy" className="h-14 w-full object-contain" />
+                        <span className="line-clamp-2 text-center text-[10px] leading-tight text-ivory/70">{label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {product.colors?.length || product.sizes?.length ? (
             <div ref={variantSectionRef} className="mt-7 space-y-6">
               {product.colors?.length ? (
@@ -764,7 +806,7 @@ export default function ProductDetail() {
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-gold/45 bg-gold/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-gold transition-colors hover:border-gold hover:bg-gold hover:text-on-gold"
                       >
                         <Ruler className="h-3.5 w-3.5" />
-                        Tabla de talles
+                        Encontrá tu talle
                       </button>
                     ) : (
                       <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/35">
@@ -1121,6 +1163,47 @@ export default function ProductDetail() {
                   alt={`Tabla de medidas de ${product.shortName}`}
                   className="mx-auto max-h-[76vh] w-full object-contain"
                 />
+              ) : product.sizeGuide.rows?.length ? (
+                <div className="text-[#141414]">
+                  <table className="w-full border-collapse text-center text-sm">
+                    <thead>
+                      <tr className="bg-[#141414] text-white">
+                        {product.sizeGuide.columns.map((column) => (
+                          <th key={column} className="px-2 py-2 text-xs font-semibold uppercase tracking-wide">
+                            {column}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {product.sizeGuide.rows.map((row, index) => {
+                        const selected = size !== undefined && String(size) === row.label;
+                        const available = product.sizes?.some((option) => String(option) === row.label);
+                        return (
+                          <tr
+                            key={row.label}
+                            className={
+                              selected ? "bg-[#d9b25e] font-bold" : index % 2 ? "bg-[#f3f1ec]" : "bg-white"
+                            }
+                          >
+                            <td className={`px-2 py-2 font-semibold ${available ? "" : "text-[#9a968d]"}`}>{row.label}</td>
+                            {row.values.map((value, i) => (
+                              <td key={i} className={`px-2 py-2 ${available ? "" : "text-[#9a968d]"}`}>
+                                {value}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {product.sizeGuide.note ? (
+                    <p className="mt-3 px-1 text-xs leading-relaxed text-[#55524b]">{product.sizeGuide.note}</p>
+                  ) : null}
+                  <p className="mt-1 px-1 text-[11px] text-[#8a867d]">
+                    En gris, los talles que este modelo no trae.
+                  </p>
+                </div>
               ) : null}
             </div>
           </div>
