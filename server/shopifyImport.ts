@@ -2,7 +2,7 @@ import { and, eq, gte, inArray } from "drizzle-orm";
 import { productImages, products } from "../drizzle/schema";
 import { getDb } from "./db";
 import { sizeGuideFor } from "./sizeGuides";
-import { splitColor } from "../shared/colors";
+import { describeShoe } from "./shoeCopy";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -35,34 +35,17 @@ type ShopifyProduct = {
   options?: { name: string; values: string[] }[];
 };
 
-const GENDER_LABEL: Record<string, string> = {
-  "genero:hombre": "Hombre",
-  "genero:mujer": "Mujer",
-  "genero:junior": "Junior",
-};
-const SOLE_LABEL: Record<string, string> = {
-  "suela:clay": "Clay / Espiga",
-  "suela:omni": "Omni",
-  "suela:mixta": "Mixta",
-};
-
 /** Talles, guía de talles y detalles (color, colección, género, suela) de una zapatilla. */
 function shoeFields(item: ShopifyProduct, brand: string, tags: string[]) {
   const option = (item.options ?? []).find((opt) => /tall|talla|size|n[uú]mero|calzado/i.test(opt.name));
   const sizes = (option?.values ?? []).map((value) => String(value).trim()).filter(Boolean).slice(0, 40);
-  const { color, year } = splitColor(item.title);
-  const gender = tags.map((tag) => GENDER_LABEL[tag]).find(Boolean);
-  const soles = tags.map((tag) => SOLE_LABEL[tag]).filter(Boolean);
-  const specs = [
-    color ? { label: "Color", value: color } : null,
-    year ? { label: "Colección", value: year } : null,
-    gender ? { label: "Género", value: gender } : null,
-    soles.length ? { label: "Suela", value: soles.join(", ") } : null,
-  ].filter(Boolean) as { label: string; value: string }[];
+  const copy = describeShoe({ slug: item.handle, name: item.title, brand, tags, sizes });
   return {
     sizes: sizes.length ? sizes : null,
     sizeGuide: sizes.length ? sizeGuideFor(brand, tags, item.title) : null,
-    specs,
+    specs: copy.specs,
+    summary: copy.summary,
+    description: copy.description,
   };
 }
 
@@ -280,8 +263,10 @@ async function runImport(feedUrl: string, category: string, tags: string[]) {
       priceOnRequest: true,
       stock: 0,
       badge: null,
-      summary: `${type ? `${type} ` : ""}${brand}. Consultanos por WhatsApp por precio, disponibilidad y detalles del modelo.`,
-      description: null,
+      summary:
+        shoe?.summary ??
+        `${type ? `${type} ` : ""}${brand}. Consultanos por WhatsApp por precio, disponibilidad y detalles del modelo.`,
+      description: shoe?.description ?? null,
       shape: null,
       balance: null,
       core: null,
@@ -412,7 +397,13 @@ async function enrichFromEnv() {
         if (!fields.sizes) continue;
         await db
           .update(products)
-          .set({ sizes: fields.sizes, sizeGuide: fields.sizeGuide, specs: fields.specs })
+          .set({
+            sizes: fields.sizes,
+            sizeGuide: fields.sizeGuide,
+            specs: fields.specs,
+            summary: fields.summary,
+            description: fields.description,
+          })
           .where(eq(products.id, row.id));
         updated++;
         if (fields.sizeGuide) withGuide++;
@@ -424,11 +415,37 @@ async function enrichFromEnv() {
   }
 }
 
+/**
+ * Reescribe la descripción corta, la larga y los detalles (color, colección, género)
+ * de todas las zapatillas con textos propios. DESCRIBE_SHOES=1.
+ */
+async function describeFromEnv() {
+  if (process.env.DESCRIBE_SHOES?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, slug: products.slug, name: products.name, brand: products.brand, tags: products.tags, sizes: products.sizes })
+    .from(products)
+    .where(eq(products.category, "calzado"));
+  let done = 0;
+  for (const row of rows) {
+    const sizes = Array.isArray(row.sizes) ? (row.sizes as unknown[]).map(String) : null;
+    const copy = describeShoe({ slug: row.slug, name: row.name, brand: row.brand, tags: cleanTags(row.tags), sizes });
+    await db
+      .update(products)
+      .set({ summary: copy.summary, description: copy.description, specs: copy.specs })
+      .where(eq(products.id, row.id));
+    done++;
+  }
+  console.log(`[textos] ${done} zapatillas con descripción corta, larga y detalles`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
   await discoverFromEnv().catch((error) => console.error("[colecciones] Error:", error));
   await enrichFromEnv().catch((error) => console.error("[completar] Error:", error));
+  await describeFromEnv().catch((error) => console.error("[textos] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
