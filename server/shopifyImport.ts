@@ -7,6 +7,7 @@ import { getDb } from "./db";
 import { calculateArsFromUsd, formatUsdDecimal, getOfficialUsdRate } from "./bcra";
 import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
+import { ballSpecsFor } from "./ballSpecs";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -557,6 +558,62 @@ async function purgeSourceBrandFromEnv() {
   console.log(`[limpieza] ${ids.length} productos con "PadelPROShop" borrados`);
 }
 
+/**
+ * Borra productos importados de ciertas marcas: DELETE_BRANDS="dunlop,oxdog,drop shot".
+ * Los productos cargados por la tienda (no importados) no se tocan; solo se listan.
+ */
+async function deleteBrandsFromEnv() {
+  const raw = process.env.DELETE_BRANDS?.trim();
+  if (!raw) return;
+  const db = await getDb();
+  if (!db) return;
+  const norm = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const brands = raw.split(",").map(norm).filter(Boolean);
+  const rows = await db
+    .select({ id: products.id, name: products.name, brand: products.brand, sortOrder: products.sortOrder, category: products.category })
+    .from(products);
+  const hits = rows.filter((row) => brands.includes(norm(row.brand)) || brands.some((b) => norm(row.name).includes(b)));
+  const ids = hits.filter((row) => row.sortOrder === 1000).map((row) => row.id);
+  for (const row of hits.filter((row) => row.sortOrder !== 1000)) console.log(`[marcas] conservado (cargado por la tienda): ${row.id} ${row.name}`);
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    await db.delete(productImages).where(inArray(productImages.productId, batch));
+    await db.delete(products).where(inArray(products.id, batch));
+  }
+  const byCat: Record<string, number> = {};
+  for (const row of hits.filter((row) => row.sortOrder === 1000)) byCat[row.category] = (byCat[row.category] ?? 0) + 1;
+  console.log(`[marcas] ${ids.length} productos borrados ${JSON.stringify(byCat)}`);
+}
+
+/** Renombra Adidas RX y carga la ficha técnica de cada tubo de pelotas: BALL_SPECS=1. */
+async function ballSpecsFromEnv() {
+  if (process.env.BALL_SPECS?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, name: products.name, brand: products.brand })
+    .from(products)
+    .where(eq(products.category, "pelotas"));
+  let renamed = 0;
+  let done = 0;
+  for (const row of rows) {
+    let name = row.name;
+    if (/^tubo de pelotas adidas rx$/i.test(name)) {
+      name = "Tubo de Pelotas Adidas Speed RX";
+      renamed++;
+    }
+    const specs = ballSpecsFor(name, row.brand);
+    if (name === row.name && !specs) continue;
+    await db
+      .update(products)
+      .set(specs ? { name, specs } : { name })
+      .where(eq(products.id, row.id));
+    if (specs) done++;
+  }
+  for (const row of rows) if (!ballSpecsFor(row.name.replace(/adidas rx$/i, "Adidas Speed RX"), row.brand) && /^(tubo|caja) (de )?pelotas/i.test(row.name)) console.log(`[fichas] sin ficha: ${row.id} ${row.name}`);
+  console.log(`[fichas] ${done} fichas técnicas cargadas, ${renamed} renombrado(s)`);
+}
+
 /** Lista en el log los productos de una categoría con su precio: LIST_CATEGORY="pelotas". */
 async function listFromEnv() {
   const category = process.env.LIST_CATEGORY?.trim();
@@ -610,6 +667,8 @@ export async function importFromEnv() {
   await restoreFromEnv().catch((error) => console.error("[respaldo] Error:", error));
   await priceFromEnv().catch((error) => console.error("[precios] Error:", error));
   await overridePricesFromEnv().catch((error) => console.error("[precios] Error:", error));
+  await deleteBrandsFromEnv().catch((error) => console.error("[marcas] Error:", error));
+  await ballSpecsFromEnv().catch((error) => console.error("[fichas] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
