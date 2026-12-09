@@ -598,7 +598,7 @@ async function ballSpecsFromEnv() {
   let done = 0;
   for (const row of rows) {
     let name = row.name;
-    if (/^tubo de pelotas adidas rx$/i.test(name)) {
+    if (/^tubo de pelotas/i.test(name) && /adidas\W+rx/i.test(name) && !/speed/i.test(name)) {
       name = "Tubo de Pelotas Adidas Speed RX";
       renamed++;
     }
