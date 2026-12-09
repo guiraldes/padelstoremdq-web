@@ -38,6 +38,7 @@ import {
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { splitColor } from "@shared/colors";
+import ImageLightbox from "@/components/ImageLightbox";
 import { useCatalogLoaded, useProducts } from "@/data/catalog";
 import { useMoney } from "@/context/CurrencyContext";
 import ProductCard from "@/components/ProductCard";
@@ -82,9 +83,6 @@ function buildCompleteSpecs(product: Product, categoryLabel?: string) {
       pushSpec("Nivel de juego", product.levels.join(" / "));
     }
   }
-  if (product.sizes?.length) {
-    pushSpec("Talles disponibles", product.sizes.join(", "));
-  }
   if (product.colors?.length) {
     pushSpec("Colores", product.colors.map((c) => c.name).join(", "));
   }
@@ -121,6 +119,8 @@ export default function ProductDetail() {
   const [colorError, setColorError] = useState(false);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
+  /** Foto abierta a pantalla completa (null = cerrado). */
+  const [lightbox, setLightbox] = useState<number | null>(null);
   const [autoPlay, setAutoPlay] = useState(true);
   const [isHoverPaused, setIsHoverPaused] = useState(false);
   const [interactionTick, setInteractionTick] = useState(0);
@@ -298,11 +298,6 @@ export default function ProductDetail() {
           { icon: Layers, label: "Composición", value: product.material || findSpec(["composicion"]) },
           { icon: BadgeCheck, label: "Cuello", value: product.core || findSpec(["cuello"]) },
           {
-            icon: Ruler,
-            label: "Talles",
-            value: product.sizes?.length ? product.sizes.join(" · ") : findSpec(["talles"]),
-          },
-          {
             icon: Award,
             label: "Colores",
             value: product.colors?.length ? `${product.colors.length} variantes` : undefined,
@@ -460,7 +455,12 @@ export default function ProductDetail() {
                       src={image}
                       alt={`${product.name}, foto ${index + 1} de ${gallery.length}`}
                       loading={index === 0 ? "eager" : "lazy"}
-                      className="aspect-square w-full select-none object-contain p-7 transition-transform duration-700 hover:scale-[1.03] sm:p-10 md:p-14"
+                      onClick={() => {
+                        // Si fue un arrastre del carrusel, no abre el visor.
+                        if (emblaApi && typeof emblaApi.clickAllowed === "function" && !emblaApi.clickAllowed()) return;
+                        setLightbox(index);
+                      }}
+                      className="aspect-square w-full cursor-zoom-in select-none object-contain p-7 transition-transform duration-700 hover:scale-[1.03] sm:p-10 md:p-14"
                     />
                   </div>
                 ))}
@@ -1208,6 +1208,19 @@ export default function ProductDetail() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {lightbox !== null && gallery.length ? (
+        <ImageLightbox
+          images={gallery}
+          index={Math.min(lightbox, gallery.length - 1)}
+          title={product.name}
+          onClose={() => setLightbox(null)}
+          onIndexChange={(next) => {
+            setLightbox(next);
+            emblaApi?.scrollTo(next);
+          }}
+        />
       ) : null}
     </div>
   );

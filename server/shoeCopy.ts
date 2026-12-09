@@ -114,7 +114,7 @@ export function describeShoe(input: ShoeInput) {
   const p4 = [
     color || year ? `Color: ${color || "según foto"}${year ? ` · Colección ${year}` : ""}.` : "",
     input.sizes?.length
-      ? `Talles disponibles del ${input.sizes[0]} al ${input.sizes[input.sizes.length - 1]} (numeración europea). Si tenés dudas con el talle, usá "Encontrá tu talle" o escribinos por WhatsApp y te asesoramos.`
+      ? 'Los talles son en numeración europea. Si tenés dudas, usá "Encontrá tu talle" o escribinos por WhatsApp y te asesoramos.'
       : "Consultanos por WhatsApp los talles disponibles.",
   ]
     .filter(Boolean)

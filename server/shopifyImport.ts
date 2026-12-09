@@ -431,7 +431,8 @@ async function describeFromEnv() {
   const rows = await db
     .select({ id: products.id, slug: products.slug, name: products.name, brand: products.brand, tags: products.tags, sizes: products.sizes })
     .from(products)
-    .where(and(eq(products.category, "calzado"), eq(products.priceOnRequest, true)));
+    // Solo las importadas (se cargan con orden 1000); no toca las zapatillas cargadas a mano.
+    .where(and(eq(products.category, "calzado"), eq(products.sortOrder, 1000)));
   let done = 0;
   for (const row of rows) {
     const sizes = Array.isArray(row.sizes) ? (row.sizes as unknown[]).map(String) : null;
