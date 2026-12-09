@@ -11,13 +11,19 @@ const escape = (text: string) =>
  */
 export async function productShareHtml(template: string, slug: string, origin: string) {
   const db = await getDb();
-  if (!db) return template;
+  if (!db) {
+    console.warn("[compartir] sin base de datos");
+    return template;
+  }
   const [product] = await db
     .select({ id: products.id, name: products.name, summary: products.summary })
     .from(products)
     .where(eq(products.slug, slug))
     .limit(1);
-  if (!product) return template;
+  if (!product) {
+    console.warn(`[compartir] producto no encontrado: ${slug}`);
+    return template;
+  }
   const [image] = await db
     .select({ id: productImages.id })
     .from(productImages)
@@ -33,5 +39,6 @@ export async function productShareHtml(template: string, slug: string, origin: s
     .replace(/(property="og:description"\s+content=")[^"]*"/, `$1${description}"`)
     .replace(/(<meta property="og:type" content=")website"/, `$1product"`);
   if (image) html = html.replace(/(property="og:image"\s+content=")[^"]*"/, `$1${escape(`${origin}/api/images/${image.id}`)}"`);
+  if (html === template) console.warn("[compartir] no se encontraron las etiquetas en index.html");
   return html.replace("</head>", `    <meta property="og:url" content="${url}" />\n  </head>`);
 }
