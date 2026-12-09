@@ -303,9 +303,33 @@ async function undoFromEnv() {
   console.log(`[importar] Deshecho: ${ids.length} productos borrados de ${category} creados desde ${from.toISOString()}`);
 }
 
+/** Lista en el log las colecciones de la tienda cuyo nombre coincide: SHOPIFY_DISCOVER="zapatilla". */
+async function discoverFromEnv() {
+  const pattern = process.env.SHOPIFY_DISCOVER?.trim();
+  if (!pattern) return;
+  const re = new RegExp(pattern, "i");
+  const seen = new Set<string>();
+  for (let page = 1; page <= 20; page++) {
+    const data = await fetchJson<{ collections?: { handle: string; title: string; products_count?: number }[] }>(
+      `https://padelproshop.com/es-ar/collections.json?limit=250&page=${page}`,
+    );
+    const list = data.collections ?? [];
+    let added = 0;
+    for (const c of list) {
+      if (seen.has(c.handle)) continue;
+      seen.add(c.handle);
+      added++;
+      if (re.test(c.handle) || re.test(c.title)) console.log(`[colecciones] ${c.handle} | ${c.title} | ${c.products_count ?? "?"}`);
+    }
+    if (list.length < 250 || !added) break;
+  }
+  console.log(`[colecciones] revisadas ${seen.size}`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
+  await discoverFromEnv().catch((error) => console.error("[colecciones] Error:", error));
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
   const [url, category] = raw.split("|").map((part) => part.trim());
