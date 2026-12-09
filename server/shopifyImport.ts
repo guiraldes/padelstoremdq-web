@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import mysql from "mysql2/promise";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { productImages, products } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -426,7 +429,7 @@ async function describeFromEnv() {
   const rows = await db
     .select({ id: products.id, slug: products.slug, name: products.name, brand: products.brand, tags: products.tags, sizes: products.sizes })
     .from(products)
-    .where(eq(products.category, "calzado"));
+    .where(and(eq(products.category, "calzado"), eq(products.priceOnRequest, true)));
   let done = 0;
   for (const row of rows) {
     const sizes = Array.isArray(row.sizes) ? (row.sizes as unknown[]).map(String) : null;
@@ -440,12 +443,39 @@ async function describeFromEnv() {
   console.log(`[textos] ${done} zapatillas con descripción corta, larga y detalles`);
 }
 
+/**
+ * Recupera del respaldo (data/backup.sql) los textos, talles y guía de los productos indicados.
+ * RESTORE_FROM_BACKUP="slug1,slug2".
+ */
+async function restoreFromEnv() {
+  const slugs = (process.env.RESTORE_FROM_BACKUP ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const url = process.env.DATABASE_URL;
+  const file = path.resolve(process.cwd(), "data", "backup.sql");
+  if (!slugs.length || !url || !fs.existsSync(file)) return;
+  const lines = fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("INSERT INTO `products`") && slugs.some((slug) => line.includes(`, '${slug}', `)));
+  const conn = await mysql.createConnection({ uri: url, charset: "utf8mb4" });
+  try {
+    await conn.query("CREATE TEMPORARY TABLE `products_restore` LIKE `products`");
+    for (const line of lines) await conn.query(line.replace("INSERT INTO `products`", "INSERT INTO `products_restore`"));
+    const [result] = await conn.query(
+      "UPDATE `products` p JOIN `products_restore` r ON p.slug = r.slug SET p.summary = r.summary, p.description = r.description, p.specs = r.specs, p.sizes = r.sizes, p.sizeGuide = r.sizeGuide, p.colors = r.colors",
+    );
+    console.log(`[respaldo] Recuperados ${(result as { affectedRows?: number }).affectedRows ?? 0} productos: ${slugs.join(", ")}`);
+  } finally {
+    await conn.end();
+  }
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
   await discoverFromEnv().catch((error) => console.error("[colecciones] Error:", error));
   await enrichFromEnv().catch((error) => console.error("[completar] Error:", error));
   await describeFromEnv().catch((error) => console.error("[textos] Error:", error));
+  await restoreFromEnv().catch((error) => console.error("[respaldo] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
