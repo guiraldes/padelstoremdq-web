@@ -1,3 +1,4 @@
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { productImages, products } from "../drizzle/schema";
 import { getDb } from "./db";
 
@@ -11,6 +12,14 @@ const ALLOWED_HOSTS = new Set(["padelproshop.com", "www.padelproshop.com"]);
 const CATEGORIES = new Set(["paletas", "calzado", "bolsos", "indumentaria", "accesorios"]);
 const BUNDLE_WORDS = /\b(pack|combo|duo|dúo|tr[ií]o|set)\b/i;
 const IMAGE_LIMIT = 6;
+/** Qué productos aceptar en cada categoría (por tipo o título), por si la tienda mezcla. */
+const CATEGORY_MATCH: Record<string, RegExp> = {
+  bolsos: /paleter|mochil|bols|funda|\bbag\b|neceser|portapal/i,
+  paletas: /\b(pala|paleta)\b/i,
+  calzado: /zapatill|calzado|shoe/i,
+  indumentaria:
+    /remera|camiseta|short|falda|pollera|buzo|campera|pantal|vestido|\btop\b|musculosa|medias|calcet|gorra|gorro|chomba|polo|sudadera|sweat|chaqueta|calza|leggin/i,
+};
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
@@ -83,20 +92,36 @@ export function parseCollectionUrl(raw: string) {
   return `https://${url.hostname}${match[1] ?? ""}/collections/${match[2]}/products.json`;
 }
 
+async function fetchJson<T>(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`La tienda respondió ${response.status}`);
+  return (await response.json()) as T;
+}
+
 async function fetchCollection(feedUrl: string) {
-  const all: ShopifyProduct[] = [];
-  for (let page = 1; page <= 12; page++) {
-    const response = await fetch(`${feedUrl}?limit=250&page=${page}`, {
-      signal: AbortSignal.timeout(30_000),
-      headers: { Accept: "application/json" },
-    });
-    if (!response.ok) throw new Error(`La tienda respondió ${response.status}`);
-    const data = (await response.json()) as { products?: ShopifyProduct[] };
-    const list = data.products ?? [];
-    all.push(...list);
-    if (list.length < 250) break;
+  // Cantidad real de la colección: algunas tiendas devuelven otros productos al pasar de página.
+  let expected = Infinity;
+  try {
+    const info = await fetchJson<{ collection?: { products_count?: number } }>(feedUrl.replace(/\/products\.json$/, ".json"));
+    if (info.collection?.products_count) expected = info.collection.products_count;
+  } catch {
+    /* sin el dato, se usa el corte por repetidos */
   }
-  return all;
+  const all: ShopifyProduct[] = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= 12 && all.length < expected; page++) {
+    const data = await fetchJson<{ products?: ShopifyProduct[] }>(`${feedUrl}?limit=250&page=${page}`);
+    const list = data.products ?? [];
+    let added = 0;
+    for (const item of list) {
+      if (seen.has(item.handle)) continue;
+      seen.add(item.handle);
+      all.push(item);
+      added++;
+    }
+    if (list.length < 250 || !added) break;
+  }
+  return Number.isFinite(expected) ? all.slice(0, expected) : all;
 }
 
 async function downloadImage(src: string) {
@@ -149,7 +174,13 @@ async function runImport(feedUrl: string, category: string) {
   const db = await getDb();
   if (!db) throw new Error("Base de datos no disponible");
 
-  const source = (await fetchCollection(feedUrl)).filter((item) => item.title && !BUNDLE_WORDS.test(item.title));
+  const matcher = CATEGORY_MATCH[category];
+  const source = (await fetchCollection(feedUrl)).filter(
+    (item) =>
+      item.title &&
+      !BUNDLE_WORDS.test(item.title) &&
+      (!matcher || matcher.test(`${item.product_type ?? ""} ${item.title}`)),
+  );
   status.found = source.length;
   console.log(`[importar] ${source.length} productos en ${feedUrl}`);
 
@@ -236,8 +267,44 @@ async function runImport(feedUrl: string, category: string) {
   status.message = `Listo: ${status.created} productos nuevos${status.skipped ? `, ${status.skipped} ya estaban cargados` : ""}.`;
 }
 
+/**
+ * Deshace una importación: borra los productos "a consultar" sin stock de esa categoría
+ * creados desde la fecha indicada, con sus fotos. UNDO_IMPORT="categoria|2026-12-09T16:43:00Z".
+ */
+async function undoFromEnv() {
+  const raw = process.env.UNDO_IMPORT?.trim();
+  if (!raw) return;
+  const [category, since] = raw.split("|").map((part) => part.trim());
+  const from = new Date(since);
+  if (!CATEGORIES.has(category) || Number.isNaN(from.getTime())) {
+    console.error("[importar] UNDO_IMPORT inválido");
+    return;
+  }
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.category, category),
+        gte(products.createdAt, from),
+        eq(products.priceOnRequest, true),
+        eq(products.stock, 0),
+      ),
+    );
+  const ids = rows.map((row) => row.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    await db.delete(productImages).where(inArray(productImages.productId, batch));
+    await db.delete(products).where(inArray(products.id, batch));
+  }
+  console.log(`[importar] Deshecho: ${ids.length} productos borrados de ${category} creados desde ${from.toISOString()}`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
-export function importFromEnv() {
+export async function importFromEnv() {
+  await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
   const [url, category] = raw.split("|").map((part) => part.trim());
