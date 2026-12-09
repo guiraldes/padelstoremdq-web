@@ -557,6 +557,49 @@ async function purgeSourceBrandFromEnv() {
   console.log(`[limpieza] ${ids.length} productos con "PadelPROShop" borrados`);
 }
 
+/** Lista en el log los productos de una categoría con su precio: LIST_CATEGORY="pelotas". */
+async function listFromEnv() {
+  const category = process.env.LIST_CATEGORY?.trim();
+  if (!category) return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, name: products.name, brand: products.brand, priceUsd: products.priceUsd, price: products.price })
+    .from(products)
+    .where(eq(products.category, category));
+  for (const row of rows) console.log(`[lista] ${row.id} | ${row.brand} | ${row.name} | US$ ${row.priceUsd ?? "-"} | $ ${row.price}`);
+  console.log(`[lista] total ${rows.length}`);
+}
+
+/**
+ * Fija precios de lista en pesos por id: PRICE_OVERRIDES='{"123": 25000, "124": 31000}'.
+ * Guarda el equivalente en USD con el dólar oficial del día, así sigue la cotización.
+ */
+async function overridePricesFromEnv() {
+  const raw = process.env.PRICE_OVERRIDES?.trim();
+  if (!raw) return;
+  const db = await getDb();
+  if (!db) return;
+  const rate = (await getOfficialUsdRate()).rate;
+  if (!(rate > 0)) {
+    console.error("[precios] Sin cotización: no se cambió nada");
+    return;
+  }
+  const map = JSON.parse(raw) as Record<string, number>;
+  let done = 0;
+  for (const [id, ars] of Object.entries(map)) {
+    const value = Math.round(Number(ars));
+    if (!(value > 0)) continue;
+    const usd = value / rate;
+    await db
+      .update(products)
+      .set({ price: value, priceUsd: formatUsdDecimal(usd), priceUpdatedRate: rate.toFixed(4), priceOnRequest: false })
+      .where(eq(products.id, Number(id)));
+    done++;
+  }
+  console.log(`[precios] ${done} precios actualizados a mano (dólar oficial $ ${rate})`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
@@ -566,6 +609,8 @@ export async function importFromEnv() {
   await describeFromEnv().catch((error) => console.error("[textos] Error:", error));
   await restoreFromEnv().catch((error) => console.error("[respaldo] Error:", error));
   await priceFromEnv().catch((error) => console.error("[precios] Error:", error));
+  await overridePricesFromEnv().catch((error) => console.error("[precios] Error:", error));
+  await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
