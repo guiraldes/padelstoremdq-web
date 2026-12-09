@@ -17,6 +17,8 @@ import { describeShoe } from "./shoeCopy";
 const ALLOWED_HOSTS = new Set(["padelproshop.com", "www.padelproshop.com"]);
 const CATEGORIES = new Set(["paletas", "calzado", "bolsos", "indumentaria", "pelotas", "accesorios"]);
 const BUNDLE_WORDS = /\b(pack|combo|duo|dúo|tr[ií]o|set)\b/i;
+/** Productos propios de la tienda de origen: no se importan. */
+const SOURCE_BRAND = /padel\s*-?\s*pro\s*-?\s*shop/i;
 const IMAGE_LIMIT = 4;
 /** Qué productos aceptar en cada categoría (por tipo o título), por si la tienda mezcla. */
 const CATEGORY_MATCH: Record<string, RegExp> = {
@@ -217,6 +219,8 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
     (item) =>
       item.title &&
       !BUNDLE_WORDS.test(item.title) &&
+      !SOURCE_BRAND.test(item.title) &&
+      !SOURCE_BRAND.test(item.vendor ?? "") &&
       (!matcher || matcher.test(`${item.product_type ?? ""} ${item.title}`)),
   );
   status.found = source.length;
@@ -532,9 +536,31 @@ async function priceFromEnv() {
   console.log(`[precios] Quedan ${byName.size} productos "a consultar" sin precio encontrado`);
 }
 
+/**
+ * Borra los productos importados (orden 1000) que llevan "PadelPROShop" en el nombre o como marca.
+ * PURGE_SOURCE_BRAND=1.
+ */
+async function purgeSourceBrandFromEnv() {
+  if (process.env.PURGE_SOURCE_BRAND?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, name: products.name, brand: products.brand })
+    .from(products)
+    .where(eq(products.sortOrder, 1000));
+  const ids = rows.filter((row) => SOURCE_BRAND.test(row.name) || SOURCE_BRAND.test(row.brand)).map((row) => row.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    await db.delete(productImages).where(inArray(productImages.productId, batch));
+    await db.delete(products).where(inArray(products.id, batch));
+  }
+  console.log(`[limpieza] ${ids.length} productos con "PadelPROShop" borrados`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
+  await purgeSourceBrandFromEnv().catch((error) => console.error("[limpieza] Error:", error));
   await discoverFromEnv().catch((error) => console.error("[colecciones] Error:", error));
   await enrichFromEnv().catch((error) => console.error("[completar] Error:", error));
   await describeFromEnv().catch((error) => console.error("[textos] Error:", error));
