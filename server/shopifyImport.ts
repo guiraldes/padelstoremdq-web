@@ -4,6 +4,7 @@ import mysql from "mysql2/promise";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { productImages, products } from "../drizzle/schema";
 import { getDb } from "./db";
+import { calculateArsFromUsd, formatUsdDecimal, getOfficialUsdRate } from "./bcra";
 import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
 
@@ -36,6 +37,7 @@ type ShopifyProduct = {
   product_type?: string;
   images?: { src: string }[];
   options?: { name: string; values: string[] }[];
+  variants?: { price?: string; compare_at_price?: string | null }[];
 };
 
 /** Talles, guía de talles y detalles (color, colección, género, suela) de una zapatilla. */
@@ -469,6 +471,60 @@ async function restoreFromEnv() {
   }
 }
 
+/**
+ * Asigna precio de lista en USD (el "compare_at_price" de la tienda argentina de origen, o el precio
+ * si no tiene) a los productos importados que estaban "a consultar". El precio en pesos sale del
+ * dólar oficial BCRA. PRICE_SHOPIFY="url|categoria; url2|categoria2".
+ */
+async function priceFromEnv() {
+  const raw = process.env.PRICE_SHOPIFY?.trim();
+  if (!raw) return;
+  const db = await getDb();
+  if (!db) return;
+  const rate = (await getOfficialUsdRate()).rate;
+  const rows = await db
+    .select({ id: products.id, name: products.name, category: products.category })
+    .from(products)
+    .where(eq(products.priceOnRequest, true));
+  const byName = new Map(rows.map((row) => [normalizeName(row.name), row]));
+  for (const job of raw.split(";")) {
+    const [url, category] = job.split("|").map((part) => part.trim());
+    if (!url) continue;
+    let priced = 0;
+    let missing = 0;
+    try {
+      const items = await fetchCollection(parseCollectionUrl(url));
+      for (const item of items) {
+        const row = byName.get(normalizeName(item.title));
+        if (!row || (category && row.category !== category)) continue;
+        const listUsd = Math.max(
+          0,
+          ...(item.variants ?? []).map((v) => Math.max(Number(v.compare_at_price) || 0, Number(v.price) || 0)),
+        );
+        if (!listUsd) {
+          missing++;
+          continue;
+        }
+        await db
+          .update(products)
+          .set({
+            priceUsd: formatUsdDecimal(listUsd),
+            price: calculateArsFromUsd(listUsd, rate),
+            priceUpdatedRate: rate > 0 ? rate.toFixed(4) : null,
+            priceOnRequest: false,
+          })
+          .where(eq(products.id, row.id));
+        byName.delete(normalizeName(item.title));
+        priced++;
+      }
+      console.log(`[precios] ${url}: ${priced} productos con precio de lista, ${missing} sin precio`);
+    } catch (error) {
+      console.error(`[precios] Error en ${url}:`, (error as Error).message);
+    }
+  }
+  console.log(`[precios] Quedan ${byName.size} productos "a consultar" sin precio encontrado`);
+}
+
 /** Importación pedida por variable de entorno al arrancar: IMPORT_SHOPIFY="url|categoria". */
 export async function importFromEnv() {
   await undoFromEnv().catch((error) => console.error("[importar] No se pudo deshacer:", error));
@@ -476,6 +532,7 @@ export async function importFromEnv() {
   await enrichFromEnv().catch((error) => console.error("[completar] Error:", error));
   await describeFromEnv().catch((error) => console.error("[textos] Error:", error));
   await restoreFromEnv().catch((error) => console.error("[respaldo] Error:", error));
+  await priceFromEnv().catch((error) => console.error("[precios] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
   if (!raw) return;
