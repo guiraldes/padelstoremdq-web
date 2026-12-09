@@ -666,6 +666,26 @@ export const subcategories: Partial<
     { title: "Zapatillas económicas", tag: "economicas" },
     { title: "Marcas", brands: true },
   ],
+  pelotas: [
+    {
+      title: "Pelotas",
+      items: [
+        { label: "Tubos de pelotas", tag: "pelotas:tubo" },
+        { label: "Packs de pelotas", tag: "pelotas:pack" },
+        { label: "Cajas de pelotas", tag: "pelotas:caja" },
+        { label: "Pelotas junior", tag: "pelotas:junior" },
+      ],
+    },
+    {
+      title: "Accesorios",
+      items: [
+        { label: "Máquina lanzapelotas", tag: "pelotas:lanzapelotas" },
+        { label: "Tubos, carros y canastos", tag: "pelotas:carros" },
+        { label: "Presurizadores", tag: "pelotas:presurizador" },
+      ],
+    },
+    { title: "Marcas", brands: true },
+  ],
 };
 
 export const subcategoryLabel = (tag: string) => {

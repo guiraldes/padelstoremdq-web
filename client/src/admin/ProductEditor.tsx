@@ -328,19 +328,30 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                 <label>Nombre</label>
                 <input className={field} value={form.name} onChange={(e) => update("name", e.target.value)} />
               </div>
-              {form.category === "calzado" ? (
+              {form.category === "calzado" || form.category === "pelotas" ? (
                 <div className="sm:col-span-2">
                   <label>Subcategorías</label>
                   <div className="flex flex-wrap gap-2">
-                    {[
-                      ["genero:hombre", "Hombre"],
-                      ["genero:mujer", "Mujer"],
-                      ["genero:junior", "Junior"],
-                      ["suela:clay", "Suela clay/espiga"],
-                      ["suela:omni", "Suela omni"],
-                      ["suela:mixta", "Suela mixta"],
-                      ["economicas", "Económicas"],
-                    ].map(([tag, label]) => {
+                    {(form.category === "calzado"
+                      ? [
+                          ["genero:hombre", "Hombre"],
+                          ["genero:mujer", "Mujer"],
+                          ["genero:junior", "Junior"],
+                          ["suela:clay", "Suela clay/espiga"],
+                          ["suela:omni", "Suela omni"],
+                          ["suela:mixta", "Suela mixta"],
+                          ["economicas", "Económicas"],
+                        ]
+                      : [
+                          ["pelotas:tubo", "Tubo"],
+                          ["pelotas:pack", "Pack"],
+                          ["pelotas:caja", "Caja"],
+                          ["pelotas:junior", "Junior"],
+                          ["pelotas:lanzapelotas", "Lanzapelotas"],
+                          ["pelotas:carros", "Tubos, carros y canastos"],
+                          ["pelotas:presurizador", "Presurizador"],
+                        ]
+                    ).map(([tag, label]) => {
                       const on = form.tags.includes(tag);
                       return (
                         <button

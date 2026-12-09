@@ -162,7 +162,13 @@ async function downloadImage(src: string) {
 }
 
 /** Lanza la importación en segundo plano. Devuelve enseguida; el avance se lee con getImportStatus. */
-export function startShopifyImport(collectionUrl: string, category: string, tags: string[] = [], onEnd?: () => void) {
+export function startShopifyImport(
+  collectionUrl: string,
+  category: string,
+  tags: string[] = [],
+  onEnd?: () => void,
+  useFilter = true,
+) {
   if (status.running) throw new Error("Ya hay una importación en curso");
   if (!CATEGORIES.has(category)) throw new Error("Categoría inválida");
   const feedUrl = parseCollectionUrl(collectionUrl);
@@ -180,7 +186,7 @@ export function startShopifyImport(collectionUrl: string, category: string, tags
     message: "Leyendo la colección…",
     error: null,
   };
-  void runImport(feedUrl, category, tags)
+  void runImport(feedUrl, category, tags, useFilter)
     .catch((error) => {
       console.error("[importar] Error:", error);
       status.error = (error as Error).message;
@@ -202,11 +208,11 @@ export const cleanTags = (tags: unknown) =>
     .filter((tag) => /^[a-z0-9:_-]+$/.test(tag))
     .slice(0, 20);
 
-async function runImport(feedUrl: string, category: string, tags: string[]) {
+async function runImport(feedUrl: string, category: string, tags: string[], useFilter = true) {
   const db = await getDb();
   if (!db) throw new Error("Base de datos no disponible");
 
-  const matcher = CATEGORY_MATCH[category];
+  const matcher = useFilter ? CATEGORY_MATCH[category] : undefined;
   const source = (await fetchCollection(feedUrl)).filter(
     (item) =>
       item.title &&
@@ -547,9 +553,10 @@ export async function importFromEnv() {
       console.log("[importar] Todas las importaciones terminaron");
       return;
     }
-    const [url, category, tagText] = job;
+    // 4.º campo "todo": no filtra por tipo (para accesorios que no dicen "pelota" en el nombre).
+    const [url, category, tagText, mode] = job;
     try {
-      startShopifyImport(url, category || "bolsos", cleanTags((tagText ?? "").split(",")), next);
+      startShopifyImport(url, category || "bolsos", cleanTags((tagText ?? "").split(",")), next, mode !== "todo");
     } catch (error) {
       console.error("[importar] No se pudo iniciar:", (error as Error).message);
       next();
