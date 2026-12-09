@@ -240,10 +240,14 @@ export default function Header() {
                       label: brand,
                       href: `/tienda/${subMenu}?brand=${encodeURIComponent(brand)}`,
                     }))
-                  : (group.items ?? []).map((item) => ({
-                      label: item.label,
-                      href: `/tienda/${subMenu}?sub=${encodeURIComponent(item.tag)}`,
-                    }));
+                  : (group.items ?? [])
+                      // Oculta las subcategorías que todavía no tienen productos.
+                      .filter((item) => products.some((p) => p.tags?.includes(item.tag)))
+                      .map((item) => ({
+                        label: item.label,
+                        href: `/tienda/${subMenu}?sub=${encodeURIComponent(item.tag)}`,
+                      }));
+                if (!links.length) return null;
                 return (
                   <div key={group.title} className="border-b border-ivory/8">
                     <button

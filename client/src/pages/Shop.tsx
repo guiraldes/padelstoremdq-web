@@ -291,7 +291,9 @@ export default function Shop() {
                   <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory/40">
                     {group.items ? group.title.replace(/^Zapatillas /, "") : ""}
                   </span>
-                  {(group.items ?? [{ label: group.title, tag: group.tag! }]).map((item) => (
+                  {(group.items ?? [{ label: group.title, tag: group.tag! }])
+                    .filter((item) => products.some((p) => p.tags?.includes(item.tag)))
+                    .map((item) => (
                     <Link
                       key={item.tag}
                       href={sub === item.tag ? `/tienda/${activeCategory}` : `/tienda/${activeCategory}?sub=${encodeURIComponent(item.tag)}`}
