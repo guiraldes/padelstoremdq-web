@@ -31,6 +31,7 @@ type FormState = {
   marginPct: string;
   priceUsd: string;
   promoPct: string;
+  tags: string[];
   priceOnRequest: boolean;
   stock: string;
   badge: string;
@@ -62,6 +63,7 @@ function initialState(product: AdminProduct | null): FormState {
     })(),
     priceUsd: product?.priceUsd ? product.priceUsd.toFixed(2) : "",
     promoPct: product?.promoPct ? String(product.promoPct) : "",
+    tags: product?.tags ?? [],
     priceOnRequest: product?.priceOnRequest ?? false,
     stock: product ? String(product.stock) : "1",
     badge: product?.badge ?? "",
@@ -326,6 +328,41 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                 <label>Nombre</label>
                 <input className={field} value={form.name} onChange={(e) => update("name", e.target.value)} />
               </div>
+              {form.category === "calzado" ? (
+                <div className="sm:col-span-2">
+                  <label>Subcategorías</label>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      ["genero:hombre", "Hombre"],
+                      ["genero:mujer", "Mujer"],
+                      ["genero:junior", "Junior"],
+                      ["suela:clay", "Suela clay/espiga"],
+                      ["suela:omni", "Suela omni"],
+                      ["suela:mixta", "Suela mixta"],
+                      ["economicas", "Económicas"],
+                    ].map(([tag, label]) => {
+                      const on = form.tags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              tags: on ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
+                            }))
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs ${
+                            on ? "border-gold bg-gold/15 text-gold" : "border-line text-paper/60 hover:text-paper"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
               <div>
                 <label>Marca</label>
                 <input className={field} value={form.brand} onChange={(e) => update("brand", e.target.value)} />

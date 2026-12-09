@@ -7,6 +7,8 @@ import {
   getBrands,
   getCategory,
   getPriceBounds,
+  subcategories,
+  subcategoryLabel,
   type CategorySlug,
 } from "@/data/products";
 import { useProducts } from "@/data/catalog";
@@ -34,6 +36,7 @@ export default function Shop() {
   const initialSort: SortKey =
     orderParam === "novedades" || orderParam === "mas-vendidos" ? orderParam : "relevancia";
   const outlet = query.get("outlet") === "1";
+  const sub = query.get("sub");
 
   const activeCategory = params.categoria as CategorySlug | undefined;
   const category = getCategory(activeCategory);
@@ -74,6 +77,7 @@ export default function Shop() {
     const list = products.filter((product) => {
       if (activeCategory && product.category !== activeCategory) return false;
       if (outlet && !product.promoPct) return false;
+      if (sub && !product.tags?.includes(sub)) return false;
       if (selectedBrands.length && !selectedBrands.includes(product.brand)) return false;
       if (!product.priceOnRequest && product.price > maxPrice) return false;
       if (onlyStock && product.stock === 0) return false;
@@ -95,7 +99,7 @@ export default function Shop() {
       if (b.stock === 0 && a.stock > 0) return -1;
       return 0;
     });
-  }, [activeCategory, selectedBrands, maxPrice, onlyStock, sort, outlet]);
+  }, [activeCategory, selectedBrands, maxPrice, onlyStock, sort, outlet, sub]);
 
   const toggleBrand = (brand: string) => {
     setSelectedBrands((prev) =>
@@ -117,7 +121,9 @@ export default function Shop() {
   const title = outlet
     ? "Outlet"
     : category
-      ? category.label
+      ? sub
+        ? `${category.label} · ${subcategoryLabel(sub)}`
+        : category.label
       : initialSort === "novedades"
         ? "Novedades"
         : initialSort === "mas-vendidos"
@@ -277,6 +283,31 @@ export default function Shop() {
               {filtered.length} {filtered.length === 1 ? "producto" : "productos"}
             </p>
           </div>
+
+          {activeCategory && subcategories[activeCategory] ? (
+            <div className="mt-8 space-y-3">
+              {subcategories[activeCategory]!.filter((group) => !group.brands).map((group) => (
+                <div key={group.title} className="flex flex-wrap items-center gap-2">
+                  <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory/40">
+                    {group.items ? group.title.replace(/^Zapatillas /, "") : ""}
+                  </span>
+                  {(group.items ?? [{ label: group.title, tag: group.tag! }]).map((item) => (
+                    <Link
+                      key={item.tag}
+                      href={sub === item.tag ? `/tienda/${activeCategory}` : `/tienda/${activeCategory}?sub=${encodeURIComponent(item.tag)}`}
+                      className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
+                        sub === item.tag
+                          ? "border-gold bg-gold text-on-gold"
+                          : "border-ivory/20 text-ivory/75 hover:border-gold hover:text-gold"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="mt-8 flex flex-wrap gap-2">
             <Link

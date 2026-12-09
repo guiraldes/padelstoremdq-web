@@ -20,7 +20,7 @@ import {
   type OfficialExchangeRate,
 } from "./bcra";
 import { buildReport, reportToPdf, reportToXlsx, type ReportFilter } from "./reports";
-import { getImportStatus, startShopifyImport } from "./shopifyImport";
+import { cleanTags, getImportStatus, startShopifyImport } from "./shopifyImport";
 
 const COOKIE = "psm_admin";
 const SESSION_MS = 1000 * 60 * 60 * 24 * 14;
@@ -41,6 +41,8 @@ type PublicProduct = {
   listPrice?: number;
   /** Fecha de alta (ms), para "Novedades". */
   addedAt?: number;
+  /** Subcategorías (género, suela, etc.). */
+  tags?: string[];
   /** Unidades vendidas en el local (últimos 90 días), para "Más vendidos". */
   soldUnits?: number;
   image: string;
@@ -379,6 +381,7 @@ function normalizeProduct(
       body.costUsd === undefined
         ? (fallback?.costUsd ?? null)
         : formatUsdDecimal(toPositiveDecimal(body.costUsd)),
+    tags: body.tags === undefined ? (fallback?.tags ?? null) : cleanTags(body.tags),
     promoPct:
       body.promoPct === undefined
         ? (fallback?.promoPct ?? 0)
@@ -494,6 +497,7 @@ async function publicCatalog(): Promise<{
       promoPct: promo || undefined,
       listPrice: promo ? basePrice : undefined,
       addedAt: row.createdAt ? new Date(row.createdAt).getTime() : undefined,
+      tags: cleanTags(row.tags).length ? cleanTags(row.tags) : undefined,
       soldUnits: soldById.get(row.id) || undefined,
       image: urls[0] ?? fallbackImage,
       images: urls.length ? urls : [fallbackImage],
@@ -817,7 +821,11 @@ export function createAdminRouter() {
 
   router.post("/admin/import/shopify", requireAdmin, (req, res) => {
     try {
-      startShopifyImport(String(req.body?.url ?? ""), String(req.body?.category ?? ""));
+      startShopifyImport(
+        String(req.body?.url ?? ""),
+        String(req.body?.category ?? ""),
+        cleanTags(String(req.body?.tags ?? "").split(",")),
+      );
       res.json({ ok: true, status: getImportStatus() });
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });

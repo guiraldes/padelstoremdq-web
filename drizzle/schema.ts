@@ -69,6 +69,8 @@ export const products = mysqlTable("products", {
   costUsd: decimal("costUsd", { precision: 10, scale: 4 }),
   /** Descuento extra por promoción, en % (0 = sin promo). */
   promoPct: int("promoPct").default(0).notNull(),
+  /** Subcategorías del producto, p. ej. ["genero:hombre", "suela:clay", "economicas"]. */
+  tags: json("tags").$type<string[]>(),
   priceOnRequest: boolean("priceOnRequest").default(false).notNull(),
   stock: int("stock").notNull().default(0),
   badge: varchar("badge", { length: 40 }),

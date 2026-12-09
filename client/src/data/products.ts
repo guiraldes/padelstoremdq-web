@@ -40,6 +40,8 @@ export type Product = {
   addedAt?: number;
   /** Unidades vendidas en el local (90 días). */
   soldUnits?: number;
+  /** Subcategorías: "genero:hombre", "suela:clay", "economicas"… */
+  tags?: string[];
   image: string;
   images?: string[];
   stock: number;
@@ -639,6 +641,43 @@ export const installment = (price: number, months = 6) =>
 
 export const getProduct = (slug: string) =>
   getLiveProducts().find((p) => p.slug === slug);
+
+/** Submenús por categoría: grupos de subcategorías (etiquetas de producto). */
+export const subcategories: Partial<
+  Record<CategorySlug, { title: string; tag?: string; items?: { label: string; tag: string }[]; brands?: boolean }[]>
+> = {
+  calzado: [
+    {
+      title: "Zapatillas por género",
+      items: [
+        { label: "Hombre", tag: "genero:hombre" },
+        { label: "Mujer", tag: "genero:mujer" },
+        { label: "Junior", tag: "genero:junior" },
+      ],
+    },
+    {
+      title: "Zapatillas por tipo de suela",
+      items: [
+        { label: "Clay / Espiga", tag: "suela:clay" },
+        { label: "Omni", tag: "suela:omni" },
+        { label: "Mixta", tag: "suela:mixta" },
+      ],
+    },
+    { title: "Zapatillas económicas", tag: "economicas" },
+    { title: "Marcas", brands: true },
+  ],
+};
+
+export const subcategoryLabel = (tag: string) => {
+  for (const groups of Object.values(subcategories)) {
+    for (const group of groups ?? []) {
+      if (group.tag === tag) return group.title;
+      const item = group.items?.find((entry) => entry.tag === tag);
+      if (item) return item.label;
+    }
+  }
+  return tag;
+};
 
 export const getCategory = (slug?: string) =>
   categories.find((c) => c.slug === slug);

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ChevronRight, Menu, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
-import { categories, whatsappLink } from "@/data/products";
+import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
+import { categories, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
+import { useProducts } from "@/data/catalog";
 import { useCart } from "@/context/CartContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import SearchOverlay from "./SearchOverlay";
@@ -9,9 +10,9 @@ import ThemeToggle from "./ThemeToggle";
 import CurrencyToggle from "./CurrencyToggle";
 
 /** Menú principal: Novedades, categorías, Marcas, Más vendidos y Outlet. */
-const navItems: { href: string; label: string; highlight?: boolean; secondary?: boolean }[] = [
+const navItems: { href: string; label: string; highlight?: boolean; secondary?: boolean; category?: CategorySlug }[] = [
   { href: "/tienda?orden=novedades", label: "Novedades", highlight: true },
-  ...categories.map((c) => ({ href: `/tienda/${c.slug}`, label: c.label })),
+  ...categories.map((c) => ({ href: `/tienda/${c.slug}`, label: c.label, category: c.slug })),
   { href: "/marcas", label: "Marcas" },
   { href: "/tienda?orden=mas-vendidos", label: "Más vendidos" },
   { href: "/tienda?outlet=1", label: "Outlet" },
@@ -47,10 +48,27 @@ export default function Header() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const ticker = useTicker();
+  const products = useProducts();
+  /** Submenú abierto en el menú del celular (por ejemplo, Zapatillas). */
+  const [subMenu, setSubMenu] = useState<CategorySlug | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   useEffect(() => {
     setOpen(false);
   }, [location]);
+
+  useEffect(() => {
+    if (!open) {
+      setSubMenu(null);
+      setOpenGroup(null);
+    }
+  }, [open]);
+
+  const closeMenu = () => setOpen(false);
+  const brandsOf = (slug: CategorySlug) =>
+    [...new Set(products.filter((p) => p.category === slug).map((p) => p.brand))].sort((a, b) =>
+      a.localeCompare(b, "es"),
+    );
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -185,8 +203,90 @@ export default function Header() {
             open ? "max-h-[85vh] overflow-y-auto" : "max-h-0"
           }`}
         >
+          {subMenu ? (
+            <nav className="container flex flex-col py-4" aria-label="Submenú">
+              <div className="flex items-center justify-between border-b border-ivory/10 pb-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubMenu(null);
+                    setOpenGroup(null);
+                  }}
+                  className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.12em] text-ivory"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                  {categories.find((c) => c.slug === subMenu)?.label}
+                </button>
+                <Link href={`/tienda/${subMenu}`} onClick={closeMenu} className="text-sm font-semibold text-gold">
+                  Ver todo
+                </Link>
+              </div>
+              {(subcategories[subMenu] ?? []).map((group) => {
+                const isOpen = openGroup === group.title;
+                if (group.tag) {
+                  return (
+                    <Link
+                      key={group.title}
+                      href={`/tienda/${subMenu}?sub=${encodeURIComponent(group.tag)}`}
+                      onClick={closeMenu}
+                      className="border-b border-ivory/8 py-4 text-lg font-semibold text-ivory/90"
+                    >
+                      {group.title}
+                    </Link>
+                  );
+                }
+                const links = group.brands
+                  ? brandsOf(subMenu).map((brand) => ({
+                      label: brand,
+                      href: `/tienda/${subMenu}?brand=${encodeURIComponent(brand)}`,
+                    }))
+                  : (group.items ?? []).map((item) => ({
+                      label: item.label,
+                      href: `/tienda/${subMenu}?sub=${encodeURIComponent(item.tag)}`,
+                    }));
+                return (
+                  <div key={group.title} className="border-b border-ivory/8">
+                    <button
+                      type="button"
+                      onClick={() => setOpenGroup(isOpen ? null : group.title)}
+                      className="flex w-full items-center justify-between py-4 text-left text-lg font-semibold text-ivory/90"
+                      aria-expanded={isOpen}
+                    >
+                      {group.title}
+                      {isOpen ? <Minus className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+                    </button>
+                    {isOpen ? (
+                      <div className="flex flex-col pb-3 pl-4">
+                        {links.map((link) => (
+                          <Link
+                            key={link.href}
+                            href={link.href}
+                            onClick={closeMenu}
+                            className="py-2.5 text-base text-ivory/70 hover:text-gold"
+                          >
+                            {link.label}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </nav>
+          ) : (
           <nav className="container flex flex-col py-4" aria-label="Menú móvil">
-            {navItems.map((item) => (
+            {navItems.map((item) =>
+              item.category && subcategories[item.category] ? (
+                <button
+                  key={item.href}
+                  type="button"
+                  onClick={() => setSubMenu(item.category!)}
+                  className="flex items-center justify-between border-b border-ivory/8 py-3.5 text-left text-lg font-semibold text-ivory/90"
+                >
+                  <span className={isActive(item.href) ? "text-gold" : ""}>{item.label}</span>
+                  <ChevronRight className="h-5 w-5 text-ivory/50" />
+                </button>
+              ) : (
               <Link
                 key={item.href}
                 href={item.href}
@@ -203,7 +303,8 @@ export default function Header() {
                 )}
                 <ChevronRight className="h-5 w-5 text-ivory/50" />
               </Link>
-            ))}
+              ),
+            )}
             <ThemeToggle withLabel />
             <CurrencyToggle withLabel />
             <Link
@@ -213,6 +314,7 @@ export default function Header() {
               Ver beneficios por transferencia
             </Link>
           </nav>
+          )}
         </div>
       </header>
 
