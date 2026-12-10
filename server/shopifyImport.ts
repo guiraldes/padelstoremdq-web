@@ -8,6 +8,7 @@ import { calculateArsFromUsd, formatUsdDecimal, getOfficialUsdRate } from "./bcr
 import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
 import { ballSpecsFor } from "./ballSpecs";
+import { describeApparel, localizeApparelName } from "./apparelCopy";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -28,7 +29,7 @@ const CATEGORY_MATCH: Record<string, RegExp> = {
   calzado: /zapatill|calzado|shoe/i,
   pelotas: /pelota|\bball/i,
   indumentaria:
-    /remera|camiseta|short|falda|pollera|buzo|campera|pantal|vestido|\btop\b|musculosa|medias|calcet|gorra|gorro|chomba|polo|sudadera|sweat|chaqueta|calza|leggin/i,
+    /remera|camiseta|short|falda|pollera|buzo|campera|pantal|vestido|\btop\b|musculosa|medias|calcet|gorra|gorro|chomba|polo|sudadera|sweat|chaqueta|calza|leggin|malla|sujetador|\bbra\b|chaleco|chandal|jogger|bermuda|t-?shirt|jersey|hoodie|tight/i,
 };
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
@@ -171,6 +172,7 @@ export function startShopifyImport(
   tags: string[] = [],
   onEnd?: () => void,
   useFilter = true,
+  onlyExisting = false,
 ) {
   if (status.running) throw new Error("Ya hay una importación en curso");
   if (!CATEGORIES.has(category)) throw new Error("Categoría inválida");
@@ -189,7 +191,7 @@ export function startShopifyImport(
     message: "Leyendo la colección…",
     error: null,
   };
-  void runImport(feedUrl, category, tags, useFilter)
+  void runImport(feedUrl, category, tags, useFilter, onlyExisting)
     .catch((error) => {
       console.error("[importar] Error:", error);
       status.error = (error as Error).message;
@@ -211,7 +213,22 @@ export const cleanTags = (tags: unknown) =>
     .filter((tag) => /^[a-z0-9:_-]+$/.test(tag))
     .slice(0, 20);
 
-async function runImport(feedUrl: string, category: string, tags: string[], useFilter = true) {
+/** Marcas permitidas (IMPORT_BRANDS="adidas,bullpadel,..."); vacío = todas. */
+const normBrand = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+function allowedBrand(vendor: string | undefined) {
+  const list = (process.env.IMPORT_BRANDS ?? "").split(",").map(normBrand).filter(Boolean);
+  return !list.length || list.includes(normBrand(vendor ?? ""));
+}
+
+/** Talles y textos propios de una prenda. */
+function apparelFields(item: ShopifyProduct, brand: string, tags: string[]) {
+  const option = (item.options ?? []).find((opt) => /tall|talla|size/i.test(opt.name));
+  const sizes = (option?.values ?? []).map((value) => String(value).trim()).filter(Boolean).slice(0, 30);
+  const copy = describeApparel({ slug: item.handle, name: item.title, brand, tags, sizes });
+  return { sizes: sizes.length ? sizes : null, ...copy };
+}
+
+async function runImport(feedUrl: string, category: string, tags: string[], useFilter = true, onlyExisting = false) {
   const db = await getDb();
   if (!db) throw new Error("Base de datos no disponible");
 
@@ -222,8 +239,10 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
       !BUNDLE_WORDS.test(item.title) &&
       !SOURCE_BRAND.test(item.title) &&
       !SOURCE_BRAND.test(item.vendor ?? "") &&
+      allowedBrand(item.vendor) &&
       (!matcher || matcher.test(`${item.product_type ?? ""} ${item.title}`)),
   );
+  if (category === "indumentaria") for (const item of source) item.title = localizeApparelName(item.title);
   status.found = source.length;
   console.log(`[importar] ${source.length} productos en ${feedUrl}`);
 
@@ -254,6 +273,10 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
       }
       continue;
     }
+    if (onlyExisting) {
+      status.skipped++;
+      continue;
+    }
     names.add(key);
 
     const base = slugify(item.handle || item.title) || `${category}-${Date.now()}`;
@@ -268,7 +291,12 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
       .replace(/^(?:paletero|mochila|funda|bolso|bolsa)\s+(?:de\s+p[aá]del\s+)?/i, "")
       .trim();
 
-    const shoe = category === "calzado" ? shoeFields(item, brand, tags) : null;
+    const shoe =
+      category === "calzado"
+        ? shoeFields(item, brand, tags)
+        : category === "indumentaria"
+          ? { ...apparelFields(item, brand, tags), sizeGuide: null }
+          : null;
     const [inserted] = await db.insert(products).values({
       slug,
       name: item.title.slice(0, 200),
@@ -407,6 +435,7 @@ async function enrichFromEnv() {
     try {
       const items = await fetchCollection(parseCollectionUrl(url));
       for (const item of items) {
+        if (category === "indumentaria") item.title = localizeApparelName(item.title);
         const row = byName.get(normalizeName(item.title));
         if (!row || (category && row.category !== category)) continue;
         const fields = shoeFields(item, row.brand, cleanTags(row.tags));
@@ -507,6 +536,7 @@ async function priceFromEnv() {
     try {
       const items = await fetchCollection(parseCollectionUrl(url));
       for (const item of items) {
+        if (category === "indumentaria") item.title = localizeApparelName(item.title);
         const row = byName.get(normalizeName(item.title));
         if (!row || (category && row.category !== category)) continue;
         const listUsd = Math.max(
@@ -684,9 +714,18 @@ export async function importFromEnv() {
       return;
     }
     // 4.º campo "todo": no filtra por tipo (para accesorios que no dicen "pelota" en el nombre).
+    // 4.º campo: "existentes" = solo suma etiquetas a productos ya cargados (no crea nuevos).
     const [url, category, tagText, mode] = job;
+    const flags = (mode ?? "").split(",").map((flag) => flag.trim());
     try {
-      startShopifyImport(url, category || "bolsos", cleanTags((tagText ?? "").split(",")), next, mode !== "todo");
+      startShopifyImport(
+        url,
+        category || "bolsos",
+        cleanTags((tagText ?? "").split(",")),
+        next,
+        !flags.includes("todo"),
+        flags.includes("existentes"),
+      );
     } catch (error) {
       console.error("[importar] No se pudo iniciar:", (error as Error).message);
       next();

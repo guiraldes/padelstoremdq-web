@@ -8,6 +8,7 @@ import {
   getCategory,
   getPriceBounds,
   subcategories,
+  hasTag,
   subcategoryLabel,
   type CategorySlug,
 } from "@/data/products";
@@ -77,7 +78,7 @@ export default function Shop() {
     const list = products.filter((product) => {
       if (activeCategory && product.category !== activeCategory) return false;
       if (outlet && !product.promoPct) return false;
-      if (sub && !product.tags?.includes(sub)) return false;
+      if (sub && !hasTag(product, sub)) return false;
       if (selectedBrands.length && !selectedBrands.includes(product.brand)) return false;
       if (!product.priceOnRequest && product.price > maxPrice) return false;
       if (onlyStock && product.stock === 0) return false;
@@ -122,7 +123,7 @@ export default function Shop() {
     ? "Outlet"
     : category
       ? sub
-        ? `${category.label} · ${subcategoryLabel(sub)}`
+        ? `${category.label} · ${subcategoryLabel(sub, category.slug)}`
         : category.label
       : initialSort === "novedades"
         ? "Novedades"
@@ -289,10 +290,10 @@ export default function Shop() {
               {subcategories[activeCategory]!.filter((group) => !group.brands).map((group) => (
                 <div key={group.title} className="flex flex-wrap items-center gap-2">
                   <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory/40">
-                    {group.items ? group.title.replace(/^Zapatillas /, "") : ""}
+                    {group.items ? group.title.replace(/^Zapatillas /, "").replace(/^Ropa /, "") : ""}
                   </span>
                   {(group.items ?? [{ label: group.title, tag: group.tag! }])
-                    .filter((item) => products.some((p) => p.tags?.includes(item.tag)))
+                    .filter((item) => products.some((p) => p.category === activeCategory && hasTag(p, item.tag)))
                     .map((item) => (
                     <Link
                       key={item.tag}

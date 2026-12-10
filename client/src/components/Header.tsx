@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
-import { categories, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
+import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 import { useCart } from "@/context/CartContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -52,9 +52,21 @@ export default function Header() {
   /** Submenú abierto en el menú del celular (por ejemplo, Zapatillas). */
   const [subMenu, setSubMenu] = useState<CategorySlug | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  /** Menú desplegable de escritorio abierto (categoría con submenús). */
+  const [mega, setMega] = useState<CategorySlug | null>(null);
+  const megaTimer = useRef<number | undefined>(undefined);
+  const openMega = (slug: CategorySlug | null) => {
+    window.clearTimeout(megaTimer.current);
+    setMega(slug);
+  };
+  const closeMegaSoon = () => {
+    window.clearTimeout(megaTimer.current);
+    megaTimer.current = window.setTimeout(() => setMega(null), 160);
+  };
 
   useEffect(() => {
     setOpen(false);
+    setMega(null);
   }, [location]);
 
   useEffect(() => {
@@ -135,6 +147,9 @@ export default function Header() {
               <Link
                 key={item.href}
                 href={item.href}
+                onMouseEnter={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
+                onMouseLeave={closeMegaSoon}
+                onFocus={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
                 className={`relative py-2 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
                   item.highlight
                     ? "rounded-full bg-gold px-3 py-1 text-on-gold"
@@ -198,6 +213,81 @@ export default function Header() {
           </div>
         </div>
 
+        {mega && subcategories[mega] ? (
+          <div
+            className="absolute inset-x-0 top-full hidden border-b border-ivory/10 bg-ink/97 shadow-[0_30px_60px_rgba(0,0,0,0.45)] backdrop-blur-xl xl:block"
+            onMouseEnter={() => openMega(mega)}
+            onMouseLeave={closeMegaSoon}
+          >
+            <div className="container flex gap-14 py-9">
+              {subcategories[mega]!.map((group) => {
+                if (group.brands) {
+                  const brands = brandsOf(mega);
+                  if (!brands.length) return null;
+                  return (
+                    <div key={group.title} className="min-w-[170px]">
+                      <p className="mb-4 text-base font-semibold text-ivory">{group.title}</p>
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                        {brands.map((brand) => (
+                          <Link
+                            key={brand}
+                            href={`/tienda/${mega}?brand=${encodeURIComponent(brand)}`}
+                            className="text-sm text-ivory/60 transition-colors hover:text-gold"
+                          >
+                            {brand}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+                if (group.tag) {
+                  if (!products.some((p) => p.category === mega && hasTag(p, group.tag!))) return null;
+                  return (
+                    <div key={group.title}>
+                      <Link
+                        href={`/tienda/${mega}?sub=${encodeURIComponent(group.tag)}`}
+                        className="text-base font-semibold text-ivory transition-colors hover:text-gold"
+                      >
+                        {group.title}
+                      </Link>
+                    </div>
+                  );
+                }
+                const items = (group.items ?? []).filter((item) =>
+                  products.some((p) => p.category === mega && hasTag(p, item.tag)),
+                );
+                if (!items.length) return null;
+                return (
+                  <div key={group.title} className="min-w-[150px]">
+                    <p className="mb-4 text-base font-semibold text-ivory">{group.title}</p>
+                    <ul className="space-y-2.5">
+                      {items.map((item) => (
+                        <li key={item.tag}>
+                          <Link
+                            href={`/tienda/${mega}?sub=${encodeURIComponent(item.tag)}`}
+                            className="text-sm text-ivory/60 transition-colors hover:text-gold"
+                          >
+                            {item.label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    {group.allTag ? (
+                      <Link
+                        href={`/tienda/${mega}?sub=${encodeURIComponent(group.allTag)}`}
+                        className="mt-5 inline-block text-sm font-semibold text-gold hover:text-gold-light"
+                      >
+                        Ver todo
+                      </Link>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <div
           className={`overflow-hidden border-t border-ivory/10 bg-ink transition-[max-height] duration-500 xl:hidden ${
             open ? "max-h-[85vh] overflow-y-auto" : "max-h-0"
@@ -242,11 +332,14 @@ export default function Header() {
                     }))
                   : (group.items ?? [])
                       // Oculta las subcategorías que todavía no tienen productos.
-                      .filter((item) => products.some((p) => p.tags?.includes(item.tag)))
+                      .filter((item) => products.some((p) => p.category === subMenu && hasTag(p, item.tag)))
                       .map((item) => ({
                         label: item.label,
                         href: `/tienda/${subMenu}?sub=${encodeURIComponent(item.tag)}`,
                       }));
+                if (group.allTag && links.length && products.some((p) => p.category === subMenu && hasTag(p, group.allTag!))) {
+                  links.push({ label: "Ver todo", href: `/tienda/${subMenu}?sub=${encodeURIComponent(group.allTag)}` });
+                }
                 if (!links.length) return null;
                 return (
                   <div key={group.title} className="border-b border-ivory/8">

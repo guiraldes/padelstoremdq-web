@@ -644,8 +644,48 @@ export const getProduct = (slug: string) =>
 
 /** Submenús por categoría: grupos de subcategorías (etiquetas de producto). */
 export const subcategories: Partial<
-  Record<CategorySlug, { title: string; tag?: string; items?: { label: string; tag: string }[]; brands?: boolean }[]>
+  Record<
+    CategorySlug,
+    { title: string; tag?: string; allTag?: string; items?: { label: string; tag: string }[]; brands?: boolean }[]
+  >
 > = {
+  indumentaria: [
+    {
+      title: "Ropa de hombre",
+      allTag: "genero:hombre",
+      items: [
+        { label: "Remeras", tag: "ropa:hombre-remeras" },
+        { label: "Chombas", tag: "ropa:hombre-chombas" },
+        { label: "Pantalones", tag: "ropa:hombre-pantalones" },
+        { label: "Buzos y camperas", tag: "ropa:hombre-buzos" },
+        { label: "Medias", tag: "ropa:hombre-medias" },
+        { label: "Jugadores profesionales", tag: "ropa:jugadores+genero:hombre" },
+      ],
+    },
+    {
+      title: "Ropa de mujer",
+      allTag: "genero:mujer",
+      items: [
+        { label: "Remeras", tag: "ropa:mujer-remeras" },
+        { label: "Polleras", tag: "ropa:mujer-polleras" },
+        { label: "Vestidos", tag: "ropa:mujer-vestidos" },
+        { label: "Pantalones y calzas", tag: "ropa:mujer-pantalones-calzas" },
+        { label: "Tops deportivos", tag: "ropa:mujer-tops" },
+        { label: "Buzos y camperas", tag: "ropa:mujer-buzos" },
+        { label: "Jugadoras profesionales", tag: "ropa:jugadores+genero:mujer" },
+      ],
+    },
+    {
+      title: "Ropa junior",
+      allTag: "genero:junior",
+      items: [
+        { label: "Remeras", tag: "ropa:junior-remeras" },
+        { label: "Pantalones", tag: "ropa:junior-pantalones" },
+        { label: "Buzos", tag: "ropa:junior-buzos" },
+      ],
+    },
+    { title: "Marcas", brands: true },
+  ],
   calzado: [
     {
       title: "Zapatillas por género",
@@ -688,10 +728,17 @@ export const subcategories: Partial<
   ],
 };
 
-export const subcategoryLabel = (tag: string) => {
-  for (const groups of Object.values(subcategories)) {
+/** ¿El producto tiene la subcategoría? Acepta combinaciones con "+" (todas deben estar). */
+export const hasTag = (product: { tags?: string[] | null }, tag: string) =>
+  tag.split("+").every((part) => product.tags?.includes(part));
+
+export const subcategoryLabel = (tag: string, category?: CategorySlug) => {
+  const scoped = category ? { [category]: subcategories[category] } : subcategories;
+  for (const groups of Object.values(scoped)) {
     for (const group of groups ?? []) {
-      if (group.tag === tag) return group.title;
+      if (group.tag === tag || group.allTag === tag) return group.title;
+      const inGroup = group.items?.find((entry) => entry.tag === tag);
+      if (inGroup && category === "indumentaria") return `${inGroup.label} ${group.title.replace(/^Ropa /, "")}`;
       const item = group.items?.find((entry) => entry.tag === tag);
       if (item) return item.label;
     }
