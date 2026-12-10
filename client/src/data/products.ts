@@ -646,9 +646,36 @@ export const getProduct = (slug: string) =>
 export const subcategories: Partial<
   Record<
     CategorySlug,
-    { title: string; tag?: string; allTag?: string; items?: { label: string; tag: string }[]; brands?: boolean }[]
+    { title: string; tag?: string; href?: string; allTag?: string; items?: { label: string; tag: string }[]; brands?: boolean }[]
   >
 > = {
+  paletas: [
+    { title: "Paletas más vendidas", href: "/tienda/paletas?orden=mas-vendidos" },
+    {
+      title: "Paletas por género",
+      items: [
+        { label: "Hombre", tag: "genero:hombre" },
+        { label: "Mujer", tag: "genero:mujer" },
+        { label: "Junior", tag: "genero:junior" },
+      ],
+    },
+    {
+      title: "Paletas por nivel",
+      items: [
+        { label: "Iniciación", tag: "nivel:iniciacion" },
+        { label: "Intermedio", tag: "nivel:intermedio" },
+        { label: "Avanzado", tag: "nivel:avanzado" },
+      ],
+    },
+    {
+      title: "Destacados",
+      items: [
+        { label: "Paletas económicas", tag: "economicas" },
+        { label: "Packs de paletas", tag: "pack" },
+      ],
+    },
+    { title: "Marcas", brands: true },
+  ],
   indumentaria: [
     {
       title: "Ropa de hombre",
@@ -729,8 +756,13 @@ export const subcategories: Partial<
 };
 
 /** ¿El producto tiene la subcategoría? Acepta combinaciones con "+" (todas deben estar). */
-export const hasTag = (product: { tags?: string[] | null }, tag: string) =>
-  tag.split("+").every((part) => product.tags?.includes(part));
+const LEVEL_TAGS: Record<string, string> = { "nivel:iniciacion": "Principiante", "nivel:intermedio": "Intermedio", "nivel:avanzado": "Avanzado" };
+
+/** ¿El producto tiene la subcategoría? Acepta combinaciones con "+"; "nivel:*" usa los niveles de la paleta. */
+export const hasTag = (product: { tags?: string[] | null; levels?: string[] | null }, tag: string) =>
+  tag.split("+").every((part) =>
+    LEVEL_TAGS[part] ? Boolean(product.levels?.includes(LEVEL_TAGS[part])) : Boolean(product.tags?.includes(part)),
+  );
 
 export const subcategoryLabel = (tag: string, category?: CategorySlug) => {
   const scoped = category ? { [category]: subcategories[category] } : subcategories;

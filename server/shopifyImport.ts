@@ -1086,6 +1086,63 @@ async function bullpadel2026FromEnv() {
   console.log(`[bullpadel-26] ${done} fichas oficiales cargadas`);
 }
 
+/**
+ * Etiquetas de paletas para los submenús: género, económicas y packs; completa el nivel si falta.
+ * PALETA_TAGS=1 (ECONOMICA_ARS = precio máximo para "económicas", por defecto 250000).
+ */
+async function paletaTagsFromEnv() {
+  if (process.env.PALETA_TAGS?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const limit = Number(process.env.ECONOMICA_ARS ?? 250000);
+  const rows = await db
+    .select({ id: products.id, name: products.name, tags: products.tags, specs: products.specs, levels: products.levels, price: products.price, priceUsd: products.priceUsd, priceOnRequest: products.priceOnRequest })
+    .from(products)
+    .where(eq(products.category, "paletas"));
+  const rate = (await getOfficialUsdRate()).rate;
+  const count = { hombre: 0, mujer: 0, junior: 0, economicas: 0, pack: 0, niveles: 0 };
+  for (const row of rows) {
+    const specGender = (row.specs ?? []).find((spec) => /g[eé]nero/i.test(spec.label))?.value ?? "";
+    const name = row.name;
+    const gender = /junior|\bjr\b|kids|niñ|infantil/i.test(name)
+      ? "junior"
+      : /mujer/i.test(specGender) || /bullpadel (pearl|wonder|flow|elite)/i.test(name) || /\bwoman\b|\bwomen\b|\bmujer\b|\bw\b(?! ?\d)|femenin/i.test(name)
+        ? "mujer"
+        : "hombre";
+    const ars = row.priceUsd && rate ? Number(row.priceUsd) * rate : row.price;
+    const tags = cleanTags(row.tags).filter((t) => !t.startsWith("genero:") && t !== "economicas" && t !== "pack");
+    tags.push(`genero:${gender}`);
+    count[gender]++;
+    if (!row.priceOnRequest && ars > 0 && ars <= limit) {
+      tags.push("economicas");
+      count.economicas++;
+    }
+    if (/\bpack\b|\bx2\b|2 paletas/i.test(name)) {
+      tags.push("pack");
+      count.pack++;
+    }
+    let levels = row.levels ?? [];
+    if (!levels.length) {
+      const specLevel = (row.specs ?? []).find((spec) => /nivel/i.test(spec.label))?.value ?? "";
+      const usd = ars / (rate || 1);
+      levels = /profesional|avanzad|experto/i.test(specLevel)
+        ? ["Avanzado"]
+        : /iniciaci|principiante/i.test(specLevel)
+          ? ["Principiante"]
+          : /intermedio|medio/i.test(specLevel)
+            ? ["Intermedio"]
+            : usd >= 280
+              ? ["Avanzado"]
+              : usd >= 140
+                ? ["Intermedio", "Avanzado"]
+                : ["Principiante", "Intermedio"];
+      count.niveles++;
+    }
+    await db.update(products).set({ tags, levels }).where(eq(products.id, row.id));
+  }
+  console.log(`[paletas] ${rows.length} paletas etiquetadas: ${JSON.stringify(count)} (económicas hasta $ ${limit})`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -1173,6 +1230,7 @@ export async function importFromEnv() {
   await bullpadel2027FromEnv().catch((error) => console.error("[bullpadel] Error:", error));
   await bullpadelOfficialFromEnv().catch((error) => console.error("[bullpadel-oficial] Error:", error));
   await bullpadel2026FromEnv().catch((error) => console.error("[bullpadel-26] Error:", error));
+  await paletaTagsFromEnv().catch((error) => console.error("[paletas] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();

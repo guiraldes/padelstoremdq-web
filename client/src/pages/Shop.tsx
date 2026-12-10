@@ -287,10 +287,10 @@ export default function Shop() {
 
           {activeCategory && subcategories[activeCategory] ? (
             <div className="mt-8 space-y-3">
-              {subcategories[activeCategory]!.filter((group) => !group.brands).map((group) => (
+              {subcategories[activeCategory]!.filter((group) => !group.brands && !group.href).map((group) => (
                 <div key={group.title} className="flex flex-wrap items-center gap-2">
                   <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory/40">
-                    {group.items ? group.title.replace(/^Zapatillas /, "").replace(/^Ropa /, "") : ""}
+                    {group.items ? group.title.replace(/^Zapatillas /, "").replace(/^Ropa /, "").replace(/^Paletas por /, "") : ""}
                   </span>
                   {(group.items ?? [{ label: group.title, tag: group.tag! }])
                     .filter((item) => products.some((p) => p.category === activeCategory && hasTag(p, item.tag)))

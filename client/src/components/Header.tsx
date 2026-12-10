@@ -241,6 +241,15 @@ export default function Header() {
                     </div>
                   );
                 }
+                if (group.href) {
+                  return (
+                    <div key={group.title}>
+                      <Link href={group.href} className="text-base font-semibold text-ivory transition-colors hover:text-gold">
+                        {group.title}
+                      </Link>
+                    </div>
+                  );
+                }
                 if (group.tag) {
                   if (!products.some((p) => p.category === mega && hasTag(p, group.tag!))) return null;
                   return (
@@ -313,6 +322,18 @@ export default function Header() {
               </div>
               {(subcategories[subMenu] ?? []).map((group) => {
                 const isOpen = openGroup === group.title;
+                if (group.href) {
+                  return (
+                    <Link
+                      key={group.title}
+                      href={group.href}
+                      onClick={closeMenu}
+                      className="border-b border-ivory/8 py-4 text-lg font-semibold text-ivory/90"
+                    >
+                      {group.title}
+                    </Link>
+                  );
+                }
                 if (group.tag) {
                   return (
                     <Link
