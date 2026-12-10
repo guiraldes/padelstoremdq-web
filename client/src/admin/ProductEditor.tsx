@@ -6,6 +6,9 @@ import {
   categories,
   levels,
   marginOf,
+  marginOnPrice,
+  parseNum,
+  priceFromMarkup,
   money,
   processImage,
   type AdminProduct,
@@ -84,10 +87,7 @@ function initialState(product: AdminProduct | null): FormState {
 const field =
   "rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-paper outline-none focus:border-gold admin-full";
 
-const num = (value: string) => {
-  const parsed = Number(value.replace(",", ".").replace(/[^\d.-]/g, ""));
-  return Number.isFinite(parsed) && value.trim() !== "" ? parsed : null;
-};
+const num = (value: string) => parseNum(value);
 
 export default function ProductEditor({ product, exchangeRate, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(product));
@@ -105,24 +105,23 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
     }));
   };
 
+  // Costo → si hay % cargado, recalcula el precio. Si no hay %, no toca nada (el margen actual se muestra aparte).
   const changeCost = (value: string) => {
     const cost = num(value);
-    const margin = num(form.marginPct);
-    if (cost && margin !== null) fromUsd(cost * (1 + margin / 100), { costUsd: value });
-    else {
-      const price = num(form.priceUsd);
-      const m = marginOf(price, cost);
-      setForm((prev) => ({ ...prev, costUsd: value, marginPct: m === null ? prev.marginPct : (m * 100).toFixed(1) }));
-    }
+    const markup = num(form.marginPct);
+    if (cost && cost > 0 && markup !== null) fromUsd(priceFromMarkup(cost, markup), { costUsd: value });
+    else setForm((prev) => ({ ...prev, costUsd: value }));
   };
 
+  // % sobre el costo → precio = costo × (1 + %).
   const changeMargin = (value: string) => {
     const cost = num(form.costUsd);
-    const margin = num(value);
-    if (cost && margin !== null) fromUsd(cost * (1 + margin / 100), { marginPct: value });
+    const markup = num(value);
+    if (cost && cost > 0 && markup !== null) fromUsd(priceFromMarkup(cost, markup), { marginPct: value });
     else setForm((prev) => ({ ...prev, marginPct: value }));
   };
 
+  // Precio escrito a mano → recalcula el % sobre el costo (si hay costo).
   const changePriceUsd = (value: string) => {
     const price = num(value);
     const m = marginOf(price, num(form.costUsd));
@@ -444,23 +443,66 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     />
                   </div>
                 </div>
-                {num(form.costUsd) && num(form.marginPct) !== null && num(form.priceUsd) ? (
-                  <p className="mt-3 rounded-lg bg-panel-3 px-3 py-2 text-sm text-paper">
-                    US$ {(num(form.costUsd) ?? 0).toFixed(2)} + {num(form.marginPct)}% ={" "}
-                    <strong className="text-gold">US$ {(num(form.priceUsd) ?? 0).toFixed(2)}</strong>
-                    {" "}→ {money(Number(form.price.replace(/[^\d]/g, "")) || 0)} en la tienda
-                  </p>
-                ) : null}
+                {(() => {
+                  const cost = num(form.costUsd);
+                  const price = num(form.priceUsd);
+                  const promo = num(form.promoPct) ?? 0;
+                  if (!cost || !price) return null;
+                  const list = price;
+                  const promoPrice = promo ? list * (1 - promo / 100) : list;
+                  const transfer = promoPrice * 0.8;
+                  const rows: [string, number][] = [
+                    ["Precio de lista", list],
+                    ...(promo ? ([[`Con promo −${promo}%`, promoPrice]] as [string, number][]) : []),
+                    ["Con transferencia (−20%)", transfer],
+                  ];
+                  return (
+                    <div className="mt-3 overflow-hidden rounded-lg border border-line">
+                      <table className="w-full text-xs">
+                        <thead className="bg-panel-3 text-paper/50">
+                          <tr>
+                            <th className="px-3 py-1.5 text-left font-medium">Venta</th>
+                            <th className="px-3 py-1.5 text-right font-medium">Precio</th>
+                            <th className="px-3 py-1.5 text-right font-medium">Ganancia</th>
+                            <th className="px-3 py-1.5 text-right font-medium">% s/costo</th>
+                            <th className="px-3 py-1.5 text-right font-medium">% s/venta</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map(([label, value]) => {
+                            const profit = value - cost;
+                            const bad = profit < 0;
+                            return (
+                              <tr key={label} className="border-t border-line">
+                                <td className="px-3 py-1.5 text-paper/75">{label}</td>
+                                <td className="px-3 py-1.5 text-right text-paper">
+                                  US$ {value.toFixed(2)}
+                                  <span className="block text-[0.65rem] text-paper/40">
+                                    {exchangeRate > 0 ? money(Math.round(value * exchangeRate)) : ""}
+                                  </span>
+                                </td>
+                                <td className={`px-3 py-1.5 text-right ${bad ? "text-red-300" : "text-emerald-300"}`}>
+                                  US$ {profit.toFixed(2)}
+                                </td>
+                                <td className={`px-3 py-1.5 text-right ${bad ? "text-red-300" : "text-paper"}`}>
+                                  {((profit / cost) * 100).toFixed(1)}%
+                                </td>
+                                <td className={`px-3 py-1.5 text-right ${bad ? "text-red-300" : "text-paper/70"}`}>
+                                  {(((marginOnPrice(value, cost) ?? 0)) * 100).toFixed(1)}%
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50">
-                  El precio se carga en dólares. Cargá el costo y el margen y se calcula solo, o escribí el
-                  precio y se calcula el margen. En la tienda se pasa a pesos automáticamente con el dólar
-                  oficial BCRA{exchangeRate > 0 ? ` (hoy $ ${Math.round(exchangeRate)})` : ""} y se actualiza
-                  cuando cambia la cotización.
-                  {num(form.costUsd) && num(form.priceUsd)
-                    ? ` Ganancia por unidad: US$ ${((num(form.priceUsd) ?? 0) - (num(form.costUsd) ?? 0)).toFixed(2)}.`
-                    : ""}
-                  {" "}Con transferencia: {money(Math.round((Number(form.price.replace(/[^\d]/g, "")) || 0) * 0.8))}.
-                  {" "}El costo y el margen no se publican.
+                  Fórmula: precio = costo × (1 + % sobre el costo). Ej.: costo US$ 100 + 10% = US$ 110. Si
+                  escribís el precio a mano, el % se recalcula solo. Los números se pueden escribir con coma
+                  (1.234,50) o con punto. En la tienda se pasa a pesos con el dólar oficial BCRA
+                  {exchangeRate > 0 ? ` (hoy $ ${Math.round(exchangeRate)})` : ""}. El costo y el margen no se publican.
                 </p>
 
                 <div className="mt-4 border-t border-gold/20 pt-4">

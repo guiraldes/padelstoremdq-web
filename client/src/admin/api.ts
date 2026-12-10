@@ -84,6 +84,29 @@ export type ExchangeRate = { rate: number; date?: string; source?: string };
 export const usd = (value: number) =>
   `US$ ${new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
 
+/**
+ * Lee un número escrito a mano en formato argentino o internacional:
+ * "1.234,56" → 1234.56 · "1234,5" → 1234.5 · "1.500" → 1500 · "12.5" → 12.5.
+ */
+export function parseNum(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  let text = value.trim().replace(/[^\d.,-]/g, "");
+  if (!text || text === "-") return null;
+  if (text.includes(",") && text.includes(".")) text = text.replace(/\./g, "").replace(",", ".");
+  else if (text.includes(",")) text = text.replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(text)) text = text.replace(/\./g, "");
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Precio de venta a partir del costo y el % sobre el costo (costo 100 + 10% = 110). */
+export const priceFromMarkup = (costUsd: number, markupPct: number) => Math.round(costUsd * (1 + markupPct / 100) * 100) / 100;
+
+/** Margen sobre el precio de venta (ganancia / precio), como fracción. */
+export const marginOnPrice = (priceUsd?: number | null, costUsd?: number | null) =>
+  priceUsd && costUsd ? (priceUsd - costUsd) / priceUsd : null;
+
 /** Margen sobre el costo (0.35 = 35%). */
 export const marginOf = (priceUsd?: number | null, costUsd?: number | null) =>
   priceUsd && costUsd ? (priceUsd - costUsd) / costUsd : null;

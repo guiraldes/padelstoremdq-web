@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { getDb } from "./db";
@@ -683,6 +683,80 @@ export function createAdminRouter() {
       res
         .status(code === "ER_DUP_ENTRY" ? 409 : 500)
         .json({ error: code === "ER_DUP_ENTRY" ? "Ya existe un producto con ese slug" : "No se pudo guardar" });
+    }
+  });
+
+  /**
+   * Acciones masivas sobre varios productos.
+   * Body: { ids: number[], action: "show"|"hide"|"promo"|"markup"|"stock"|"cost"|"delete", value?: number }
+   * - markup: precio USD = costo × (1 + value/100), solo en los que tienen costo.
+   */
+  router.post("/admin/products/bulk", requireAdmin, async (req, res) => {
+    const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+      .map(Number)
+      .filter((n: number) => Number.isInteger(n) && n > 0)
+      .slice(0, 5000) as number[];
+    const action = String(req.body?.action ?? "");
+    const value = Number(req.body?.value);
+    if (!ids.length) {
+      res.status(400).json({ error: "No hay productos seleccionados" });
+      return;
+    }
+    try {
+      let updated = 0;
+      let skipped = 0;
+      if (action === "show" || action === "hide") {
+        await db.update(products).set({ active: action === "show" }).where(inArray(products.id, ids));
+        updated = ids.length;
+      } else if (action === "promo") {
+        await db
+          .update(products)
+          .set({ promoPct: Math.min(90, Math.max(0, Number.isFinite(value) ? value : 0)) })
+          .where(inArray(products.id, ids));
+        updated = ids.length;
+      } else if (action === "stock") {
+        if (!Number.isFinite(value) || value < 0) throw new Error("Stock inválido");
+        await db.update(products).set({ stock: Math.round(value) }).where(inArray(products.id, ids));
+        updated = ids.length;
+      } else if (action === "markup") {
+        if (!Number.isFinite(value) || value < -90 || value > 1000) throw new Error("Porcentaje inválido");
+        const rows = await db.select({ id: products.id, costUsd: products.costUsd }).from(products).where(inArray(products.id, ids));
+        for (const row of rows) {
+          const cost = toPositiveDecimal(row.costUsd);
+          if (!cost) {
+            skipped++;
+            continue;
+          }
+          const priceUsd = Math.round(cost * (1 + value / 100) * 100) / 100;
+          await db
+            .update(products)
+            .set({
+              priceUsd: formatUsdDecimal(priceUsd),
+              price: exchangeRate.rate > 0 ? calculateArsFromUsd(priceUsd, exchangeRate.rate) : 0,
+              priceUpdatedRate: formatUsdDecimal(exchangeRate.rate),
+              priceOnRequest: false,
+            })
+            .where(eq(products.id, row.id));
+          updated++;
+        }
+      } else if (action === "delete") {
+        for (const id of ids) {
+          await db.delete(productImages).where(eq(productImages.productId, id));
+          await db.delete(products).where(eq(products.id, id));
+        }
+        updated = ids.length;
+      } else {
+        res.status(400).json({ error: "Acción desconocida" });
+        return;
+      }
+      res.json({ ok: true, updated, skipped });
+    } catch (error) {
+      res.status(400).json({ error: (error as Error).message || "No se pudo aplicar el cambio" });
     }
   });
 
