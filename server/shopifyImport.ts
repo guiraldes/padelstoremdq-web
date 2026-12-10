@@ -11,6 +11,7 @@ import { ballSpecsFor } from "./ballSpecs";
 import { describeApparel, localizeApparelName } from "./apparelCopy";
 import { bullpadelSheet } from "./bullpadel2027";
 import { bullpadelOfficialFromEnv } from "./bullpadelOfficial";
+import { bullpadel2026Sheet } from "./bullpadel2026";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -1042,6 +1043,49 @@ async function bullpadel2027FromEnv() {
   console.log(`[bullpadel] ${done} fichas 2027 cargadas`);
 }
 
+/** Fichas oficiales Bullpadel colección 26: BULLPADEL_2026=1. */
+async function bullpadel2026FromEnv() {
+  if (process.env.BULLPADEL_2026?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select({ id: products.id, name: products.name }).from(products).where(eq(products.category, "paletas"));
+  let done = 0;
+  for (const row of rows) {
+    const name = row.name.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+    if (!/bullpadel/i.test(name) || !/2026/.test(name)) continue;
+    const sheet = bullpadel2026Sheet(name);
+    if (!sheet) {
+      console.log(`[bullpadel-26] sin ficha: ${name}`);
+      continue;
+    }
+    const specs = [
+      { label: "Forma", value: sheet.shape },
+      { label: "Balance", value: sheet.balance },
+      { label: "Cara", value: sheet.material },
+      { label: "Núcleo", value: sheet.core },
+      ...sheet.specs,
+      { label: "Colección", value: "Bullpadel 2026" },
+    ];
+    await db
+      .update(products)
+      .set({
+        name,
+        shortName: name.replace(/^paleta\s+bullpadel\s+/i, ""),
+        shape: sheet.shape,
+        balance: sheet.balance,
+        core: sheet.core,
+        material: sheet.material,
+        levels: sheet.levels,
+        specs,
+        summary: sheet.summary,
+        description: sheet.description,
+      })
+      .where(eq(products.id, row.id));
+    done++;
+  }
+  console.log(`[bullpadel-26] ${done} fichas oficiales cargadas`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -1128,6 +1172,7 @@ export async function importFromEnv() {
   await tiendanubeFromEnv().catch((error) => console.error("[tiendanube] Error:", error));
   await bullpadel2027FromEnv().catch((error) => console.error("[bullpadel] Error:", error));
   await bullpadelOfficialFromEnv().catch((error) => console.error("[bullpadel-oficial] Error:", error));
+  await bullpadel2026FromEnv().catch((error) => console.error("[bullpadel-26] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
