@@ -4,6 +4,7 @@ import { createServer } from "http";
 import { createAdminRouter } from "../admin";
 import { createPosRouter } from "../pos";
 import { createStockAlertsRouter } from "../stockAlerts";
+import { createSiteImagesRouter, siteImagesFromEnv } from "../siteImages";
 import { importFromEnv } from "../shopifyImport";
 import { importBackupIfEmpty } from "../importBackup";
 import { ensureSchema } from "../migrations";
@@ -28,6 +29,7 @@ async function startServer() {
   app.use("/api", createAdminRouter());
   app.use("/api", createPosRouter());
   app.use("/api", createStockAlertsRouter());
+  app.use("/api", createSiteImagesRouter());
 
   // En desarrollo usa Vite; en producción sirve los archivos compilados
   if (process.env.NODE_ENV === "development") {
@@ -44,6 +46,7 @@ async function startServer() {
     // En segundo plano: el sitio ya responde mientras se bajan las fotos
     void downloadExternalImages().catch(error => console.error("[fotos] Error:", error));
     void importFromEnv();
+    void siteImagesFromEnv();
   });
 }
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import {
   ArrowDown,
@@ -65,6 +66,24 @@ function CircularBadge() {
         <Sparkles className="h-6 w-6 text-gold" />
       </div>
     </div>
+  );
+}
+
+/**
+ * Foto de portada de una categoría: producto recortado sin fondo (se carga desde el panel
+ * de imágenes del sitio); si todavía no hay, usa la foto anterior.
+ */
+function CategoryPhoto({ slug, fallback, className }: { slug: string; fallback: string; className: string }) {
+  const [src, setSrc] = useState(`/api/site-images/home-${slug}`);
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      onError={() => setSrc((current) => (current === fallback ? current : fallback))}
+      className={className}
+    />
   );
 }
 
@@ -248,13 +267,12 @@ export default function Home() {
                 href="/tienda/paletas"
                 className="group relative flex h-full min-h-[340px] flex-col justify-end overflow-hidden border border-ivory/12 bg-ink-2 p-7 md:min-h-[520px] md:p-9"
               >
-                <img
-                  src={categories[0].image}
-                  alt=""
-                  aria-hidden="true"
-                  className="category-photo absolute inset-0 h-full w-full object-contain p-8 opacity-80 transition-transform duration-[900ms] ease-[cubic-bezier(.16,1,.3,1)] group-hover:scale-105 md:p-14"
+                <CategoryPhoto
+                  slug="paletas"
+                  fallback={categories[0].image}
+                  className="absolute inset-x-0 top-0 h-[78%] w-full object-contain p-8 drop-shadow-[0_24px_40px_rgba(0,0,0,0.35)] transition-transform duration-[900ms] ease-[cubic-bezier(.16,1,.3,1)] group-hover:-translate-y-1 group-hover:scale-[1.04] md:p-12"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/55 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-ink-2 via-ink-2/70 to-transparent" />
                 <div className="absolute right-6 top-6 font-mono text-[10px] uppercase tracking-[0.2em] text-gold/80">
                   {categoryCount("paletas")} modelos
                 </div>
@@ -281,17 +299,11 @@ export default function Home() {
                     href={`/tienda/${category.slug}`}
                     className="group relative flex h-full min-h-[170px] items-end overflow-hidden border border-ivory/12 bg-ink-2 p-5 lg:min-h-[250px]"
                   >
-                    <img
-                      src={category.image}
-                      alt=""
-                      aria-hidden="true"
-                      className={`absolute inset-0 h-full w-full transition-transform duration-700 group-hover:scale-105 ${
-                        category.slug === "accesorios"
-                          ? "object-cover opacity-40"
-                          : "category-photo object-contain p-3 opacity-55"
-                      }`}
+                    <CategoryPhoto
+                      slug={category.slug}
+                      fallback={category.image}
+                      className="absolute bottom-3 right-3 top-3 w-[58%] object-contain object-right drop-shadow-[0_16px_26px_rgba(0,0,0,0.35)] transition-transform duration-700 group-hover:-translate-y-1 group-hover:scale-[1.05]"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
                     <div className="relative w-full">
                       <div className="flex items-center justify-between">
                         <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-gold/80">
