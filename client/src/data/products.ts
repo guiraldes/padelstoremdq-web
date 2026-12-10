@@ -676,6 +676,18 @@ export const subcategories: Partial<
     },
     { title: "Marcas", brands: true },
   ],
+  bolsos: [
+    {
+      title: "Tipos de bolsos",
+      items: [
+        { label: "Paleteros", tag: "bolsos:paleteros" },
+        { label: "Mochilas", tag: "bolsos:mochilas" },
+        { label: "Fundas", tag: "bolsos:fundas" },
+        { label: "Neceseres", tag: "bolsos:neceseres" },
+      ],
+    },
+    { title: "Marcas", brands: true },
+  ],
   indumentaria: [
     {
       title: "Ropa de hombre",

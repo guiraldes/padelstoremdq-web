@@ -1143,6 +1143,30 @@ async function paletaTagsFromEnv() {
   console.log(`[paletas] ${rows.length} paletas etiquetadas: ${JSON.stringify(count)} (económicas hasta $ ${limit})`);
 }
 
+/**
+ * Etiquetas por nombre dentro de una categoría: TAG_RULES='{"category":"bolsos","prefix":"bolsos:","rules":[["paleteros","paletero"],...]}'
+ * Quita antes las etiquetas con ese prefijo y aplica la primera regla que coincide.
+ */
+async function tagRulesFromEnv() {
+  const raw = process.env.TAG_RULES?.trim();
+  if (!raw) return;
+  const job = JSON.parse(raw) as { category: string; prefix: string; rules: [string, string][] };
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select({ id: products.id, name: products.name, tags: products.tags }).from(products).where(eq(products.category, job.category));
+  const count: Record<string, number> = { sin: 0 };
+  for (const row of rows) {
+    const tags = cleanTags(row.tags).filter((t) => !t.startsWith(job.prefix));
+    const rule = job.rules.find(([, pattern]) => new RegExp(pattern, "i").test(row.name));
+    if (rule) {
+      tags.push(`${job.prefix}${rule[0]}`);
+      count[rule[0]] = (count[rule[0]] ?? 0) + 1;
+    } else count.sin++;
+    await db.update(products).set({ tags }).where(eq(products.id, row.id));
+  }
+  console.log(`[etiquetas] ${job.category}: ${JSON.stringify(count)}`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -1231,6 +1255,7 @@ export async function importFromEnv() {
   await bullpadelOfficialFromEnv().catch((error) => console.error("[bullpadel-oficial] Error:", error));
   await bullpadel2026FromEnv().catch((error) => console.error("[bullpadel-26] Error:", error));
   await paletaTagsFromEnv().catch((error) => console.error("[paletas] Error:", error));
+  await tagRulesFromEnv().catch((error) => console.error("[etiquetas] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
