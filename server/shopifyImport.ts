@@ -770,6 +770,47 @@ async function sizeTablesFromEnv() {
   console.log(`[talles] ${done} tablas cargadas, ${none} productos sin tabla en origen, ${failed} con error (de ${rows.length})`);
 }
 
+/**
+ * Para los productos sin tabla en origen, usa la tabla de otro producto de la misma
+ * marca, género y tipo de prenda (las marcas usan la misma tabla por tipo): SIZE_TABLES_FILL=1.
+ */
+async function sizeTablesFillFromEnv() {
+  if (process.env.SIZE_TABLES_FILL?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, name: products.name, brand: products.brand, category: products.category, sizeGuide: products.sizeGuide, tags: products.tags, specs: products.specs, sizes: products.sizes })
+    .from(products)
+    .where(inArray(products.category, ["indumentaria", "calzado"]));
+  const kind = (row: (typeof rows)[number]) => {
+    if (row.category === "calzado") return "calzado";
+    const type = (row.specs ?? []).find((spec) => spec.label === "Tipo de prenda")?.value ?? row.name;
+    if (/medias/i.test(type)) return "medias";
+    if (/pantal|short|pollera|calza/i.test(type)) return "abajo";
+    return "arriba";
+  };
+  const gender = (row: (typeof rows)[number]) => {
+    const tags = cleanTags(row.tags);
+    return tags.includes("genero:junior") ? "junior" : tags.includes("genero:mujer") && !tags.includes("genero:hombre") ? "mujer" : "hombre";
+  };
+  const key = (row: (typeof rows)[number]) => `${row.brand.toLowerCase()}|${gender(row)}|${kind(row)}`;
+  const pool = new Map<string, NonNullable<(typeof rows)[number]["sizeGuide"]>>();
+  for (const row of rows) if (row.sizeGuide?.rows?.length && !pool.has(key(row))) pool.set(key(row), row.sizeGuide);
+  let filled = 0;
+  const missing = new Map<string, number>();
+  for (const row of rows) {
+    if (row.sizeGuide || !(row.sizes ?? []).length) continue;
+    const guide = pool.get(key(row));
+    if (!guide) {
+      missing.set(key(row), (missing.get(key(row)) ?? 0) + 1);
+      continue;
+    }
+    await db.update(products).set({ sizeGuide: guide }).where(eq(products.id, row.id));
+    filled++;
+  }
+  console.log(`[talles] ${filled} tablas completadas con la de su marca; sin referencia: ${JSON.stringify(Object.fromEntries(missing))}`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -851,6 +892,7 @@ export async function importFromEnv() {
   await untagFromEnv().catch((error) => console.error("[etiquetas] Error:", error));
   await camisetaFromEnv().catch((error) => console.error("[ropa] Error:", error));
   await sizeTablesFromEnv().catch((error) => console.error("[talles] Error:", error));
+  await sizeTablesFillFromEnv().catch((error) => console.error("[talles] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
