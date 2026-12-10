@@ -644,6 +644,29 @@ async function ballSpecsFromEnv() {
   console.log(`[fichas] ${done} fichas técnicas cargadas, ${renamed} renombrado(s)`);
 }
 
+/** Quita una etiqueta a los productos cuyo nombre coincide: UNTAG="etiqueta|regex; ..." */
+async function untagFromEnv() {
+  const raw = process.env.UNTAG?.trim();
+  if (!raw) return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select({ id: products.id, name: products.name, tags: products.tags }).from(products);
+  for (const job of raw.split(";")) {
+    const [tag, pattern] = job.split("|").map((part) => part.trim());
+    if (!tag || !pattern) continue;
+    const re = new RegExp(pattern, "i");
+    let done = 0;
+    for (const row of rows) {
+      const tags = cleanTags(row.tags);
+      if (!tags.includes(tag) || !re.test(row.name)) continue;
+      row.tags = tags.filter((t) => t !== tag);
+      await db.update(products).set({ tags: row.tags }).where(eq(products.id, row.id));
+      done++;
+    }
+    console.log(`[etiquetas] "${tag}" quitada de ${done} productos (${pattern})`);
+  }
+}
+
 /** Lista en el log los productos de una categoría con su precio: LIST_CATEGORY="pelotas". */
 async function listFromEnv() {
   const category = process.env.LIST_CATEGORY?.trim();
@@ -699,6 +722,7 @@ export async function importFromEnv() {
   await overridePricesFromEnv().catch((error) => console.error("[precios] Error:", error));
   await deleteBrandsFromEnv().catch((error) => console.error("[marcas] Error:", error));
   await ballSpecsFromEnv().catch((error) => console.error("[fichas] Error:", error));
+  await untagFromEnv().catch((error) => console.error("[etiquetas] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
