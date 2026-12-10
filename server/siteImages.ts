@@ -201,8 +201,57 @@ async function homeImagesFromEnv() {
   }
 }
 
+const BRAND_SLUGS = ["adidas", "babolat", "bullpadel", "drop-shot", "head", "lok", "nox", "oxdog", "joma", "lacoste", "siux", "starvie", "vibor-a", "wilson", "asics", "mizuno", "kswiss", "k-swiss", "endless", "kanso", "tecnifibre", "dunlop", "royal-padel", "black-crown", "puma", "varlion", "pressurebox", "tubo-plus", "slinger", "trexx"];
+
+const brandSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/**
+ * Íconos de marca para el menú: toma los logos que la tienda de origen muestra en su menú de marcas.
+ * BRAND_LOGOS=1 (con BRAND_LOGOS_DEBUG=1 lista las imágenes candidatas).
+ */
+async function brandLogosFromEnv() {
+  if (process.env.BRAND_LOGOS?.trim() !== "1") return;
+  const client = await pool();
+  if (!client) return;
+  const html = await (await fetch("https://padelproshop.com/es-ar", { signal: AbortSignal.timeout(30_000) })).text();
+  const imgs = [...html.matchAll(/<img[^>]*>/gi)].map((m) => m[0]);
+  const found = new Map<string, string>();
+  for (const tag of imgs) {
+    const src = tag.match(/\ssrc="([^"]+)"/i)?.[1] ?? tag.match(/data-src="([^"]+)"/i)?.[1] ?? "";
+    const alt = tag.match(/\salt="([^"]*)"/i)?.[1] ?? "";
+    if (!src) continue;
+    const file = decodeURIComponent(src.split("/").pop()!.split("?")[0]);
+    const hay = brandSlug(`${alt} ${file}`);
+    if (process.env.BRAND_LOGOS_DEBUG === "1" && /logo|marca|brand|icon/i.test(hay)) console.log(`[logos] candidato: alt="${alt}" ${src}`);
+    for (const slug of BRAND_SLUGS) {
+      if (found.has(slug)) continue;
+      if (new RegExp(`(^|-)${slug}(-|$)`).test(hay) && /logo|icon|marca|brand|svg/i.test(`${hay} ${src}`)) found.set(slug, src.startsWith("//") ? `https:${src}` : src);
+    }
+  }
+  for (const [slug, src] of found) {
+    try {
+      const response = await fetch(src, { signal: AbortSignal.timeout(20_000) });
+      const mime = (response.headers.get("content-type") ?? "").split(";")[0];
+      if (!response.ok || !/^image\//.test(mime)) continue;
+      const data = Buffer.from(await response.arrayBuffer()).toString("base64");
+      await client.query("REPLACE INTO `site_images` (`key`, `mime`, `data`, `source`) VALUES (?, ?, ?, ?)", [`brand-${slug}`, mime, data, src]);
+      console.log(`[logos] ${slug} ← ${src}`);
+    } catch (error) {
+      console.error(`[logos] ${slug}:`, (error as Error).message);
+    }
+  }
+  console.log(`[logos] ${found.size} logos guardados de ${imgs.length} imágenes revisadas`);
+}
+
 export async function siteImagesFromEnv() {
   await ensureSiteImagesTable().catch((error) => console.error("[portada] tabla:", error));
   await candidatesFromEnv().catch((error) => console.error("[portada] candidatos:", error));
   await homeImagesFromEnv().catch((error) => console.error("[portada] imágenes:", error));
+  await brandLogosFromEnv().catch((error) => console.error("[logos]", error));
 }
