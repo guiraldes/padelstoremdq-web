@@ -9,6 +9,7 @@ import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
 import { ballSpecsFor } from "./ballSpecs";
 import { describeApparel, localizeApparelName } from "./apparelCopy";
+import { bullpadelSheet } from "./bullpadel2027";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -838,6 +839,34 @@ async function sizeGuideSetFromEnv() {
   console.log(`[talles] tabla ${job.brand} ${job.gender} cargada en ${done} productos`);
 }
 
+/** Fotos del producto en una página de Tiendanube (galería principal, sin productos relacionados). */
+function tnImages(html: string) {
+  const imageRe = /(?:https?:)?\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"'\s,]+?-1024-1024\.(?:webp|jpe?g|png)/g;
+  const firstAt = html.search(imageRe);
+  if (firstAt < 0) return [];
+  const related = html.slice(firstAt).search(/productos similares|related-products|js-related|Tambi[eé]n te puede interesar/i);
+  const gallery = related > 0 ? html.slice(firstAt, firstAt + related) : html.slice(firstAt);
+  return [...new Set([...gallery.matchAll(imageRe)].map((m) => (m[0].startsWith("//") ? `https:${m[0]}` : m[0])))].slice(0, 6);
+}
+
+async function saveTnImages(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, productId: number, html: string) {
+  let saved = 0;
+  for (const [sortOrder, src] of tnImages(html).entries()) {
+    try {
+      const response = await fetch(src, { signal: AbortSignal.timeout(30_000) });
+      const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      if (!response.ok || !IMAGE_TYPES.has(mime)) continue;
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (buffer.length > MAX_IMAGE_BYTES) continue;
+      await db.insert(productImages).values({ productId, sortOrder, mime, data: buffer.toString("base64"), sourceUrl: null });
+      saved++;
+    } catch {
+      /* foto salteada */
+    }
+  }
+  return saved;
+}
+
 /**
  * Importa paletas de una categoría de una tienda Tiendanube (nombre, fotos y precio de lista en pesos).
  * TN_IMPORT='{"list":"https://.../2027-117fv/","category":"paletas","brand":"Bullpadel"}'
@@ -845,7 +874,7 @@ async function sizeGuideSetFromEnv() {
 async function tiendanubeFromEnv() {
   const raw = process.env.TN_IMPORT?.trim();
   if (!raw) return;
-  const job = JSON.parse(raw) as { list: string; category: string; brand: string };
+  const job = JSON.parse(raw) as { list?: string; urls?: string[]; category: string; brand: string; fixImages?: boolean };
   const db = await getDb();
   if (!db) return;
   const get = async (url: string) => {
@@ -853,9 +882,9 @@ async function tiendanubeFromEnv() {
     return response.ok ? response.text() : "";
   };
   // 1) enlaces de productos de todas las páginas de la categoría
-  const base = job.list.split("?")[0];
-  const links = new Set<string>();
-  for (let page = 1; page <= 8; page++) {
+  const links = new Set<string>((job.urls ?? []).map((url) => url.split("?")[0].replace(/\/$/, "")));
+  const base = (job.list ?? "").split("?")[0];
+  for (let page = 1; base && page <= 8; page++) {
     const html = await get(`${base}?mpage=${page}`);
     const before = links.size;
     for (const m of html.matchAll(/href="(https?:\/\/[^"]+\/productos\/[^"/?]+)\/?/g)) links.add(m[1]);
@@ -867,6 +896,7 @@ async function tiendanubeFromEnv() {
   const names = new Set(existing.map((row) => normalizeName(row.name)));
   const slugs = new Set(existing.map((row) => row.slug));
   let created = 0;
+  const pendingImages = new Map<number, string>();
   for (const link of links) {
     try {
       const html = await get(`${link}/`);
@@ -886,17 +916,19 @@ async function tiendanubeFromEnv() {
       if (!new RegExp(job.brand, "i").test(name)) continue;
       const key = normalizeName(name);
       if (names.has(key)) {
-        console.log(`[tiendanube] ya estaba: ${name}`);
+        const [row] = await db.select({ id: products.id }).from(products).where(eq(products.name, name)).limit(1);
+        const has = row ? await db.select({ id: productImages.id }).from(productImages).where(eq(productImages.productId, row.id)).limit(1) : [1];
+        if (!job.fixImages || !row || has.length) {
+          console.log(`[tiendanube] ya estaba: ${name}`);
+          continue;
+        }
+        pendingImages.set(row.id, html);
         continue;
       }
       names.add(key);
       const offer = Array.isArray(ld?.offers) ? ld.offers[0] : ld?.offers;
       const priceArs = Math.round(Number(offer?.price ?? 0));
-      const images = [
-        ...new Set(
-          [...html.slice(0, Math.max(0, html.search(/productos similares|related-products|js-related|Tambi[eé]n te puede interesar/i)) || html.length).matchAll(/(https:\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"' ]+?-1024-1024\.(?:webp|jpg|png))/g)].map((m) => m[1]),
-        ),
-      ].slice(0, 6);
+
       const baseSlug = slugify(name);
       let slug = baseSlug;
       for (let n = 2; slugs.has(slug); n++) slug = `${baseSlug}-${n}`;
@@ -930,27 +962,60 @@ async function tiendanubeFromEnv() {
         tags: ["coleccion:2027"],
       });
       const productId = Number(inserted.insertId);
-      let saved = 0;
-      for (const [sortOrder, src] of images.entries()) {
-        try {
-          const response = await fetch(src, { signal: AbortSignal.timeout(30_000) });
-          const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-          if (!response.ok || !IMAGE_TYPES.has(mime)) continue;
-          const buffer = Buffer.from(await response.arrayBuffer());
-          if (buffer.length > MAX_IMAGE_BYTES) continue;
-          await db.insert(productImages).values({ productId, sortOrder, mime, data: buffer.toString("base64"), sourceUrl: null });
-          saved++;
-        } catch {
-          /* foto salteada */
-        }
-      }
+      const saved = await saveTnImages(db, productId, html);
       created++;
       console.log(`[tiendanube] ${productId} | ${name} | $ ${priceArs} | ${saved} fotos | ${slug}`);
     } catch (error) {
       console.error(`[tiendanube] error en ${link}:`, (error as Error).message);
     }
   }
+  for (const [productId, html] of pendingImages) {
+    const saved = await saveTnImages(db, productId, html);
+    console.log(`[tiendanube] fotos agregadas a ${productId}: ${saved}`);
+  }
   console.log(`[tiendanube] ${created} paletas nuevas (dólar oficial $ ${rate})`);
+}
+
+/** Carga fichas técnicas y textos de la Pro Line Bullpadel 2027: BULLPADEL_2027=1. */
+async function bullpadel2027FromEnv() {
+  if (process.env.BULLPADEL_2027?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select({ id: products.id, name: products.name }).from(products).where(eq(products.category, "paletas"));
+  let done = 0;
+  for (const row of rows) {
+    if (!/bullpadel/i.test(row.name) || !/2027/.test(row.name)) continue;
+    const sheet = bullpadelSheet(row.name);
+    if (!sheet) {
+      console.log(`[bullpadel] sin ficha: ${row.name}`);
+      continue;
+    }
+    const specs = [
+      sheet.shape ? { label: "Forma", value: sheet.shape } : null,
+      sheet.balance ? { label: "Balance", value: sheet.balance } : null,
+      sheet.weight ? { label: "Peso", value: sheet.weight } : null,
+      sheet.material ? { label: "Cara", value: sheet.material } : null,
+      sheet.core ? { label: "Núcleo", value: sheet.core } : null,
+      ...(sheet.extra ?? []),
+      sheet.player ? { label: "Jugador/a", value: sheet.player } : null,
+      { label: "Colección", value: "Pro Line 2027" },
+    ].filter(Boolean) as { label: string; value: string }[];
+    await db
+      .update(products)
+      .set({
+        shape: sheet.shape,
+        balance: sheet.balance,
+        core: sheet.core,
+        material: sheet.material,
+        levels: sheet.levels,
+        specs,
+        summary: sheet.summary,
+        description: sheet.description,
+      })
+      .where(eq(products.id, row.id));
+    done++;
+  }
+  console.log(`[bullpadel] ${done} fichas 2027 cargadas`);
 }
 
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
@@ -1037,6 +1102,7 @@ export async function importFromEnv() {
   await sizeTablesFillFromEnv().catch((error) => console.error("[talles] Error:", error));
   await sizeGuideSetFromEnv().catch((error) => console.error("[talles] Error:", error));
   await tiendanubeFromEnv().catch((error) => console.error("[tiendanube] Error:", error));
+  await bullpadel2027FromEnv().catch((error) => console.error("[bullpadel] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
