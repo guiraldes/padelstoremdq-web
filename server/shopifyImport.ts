@@ -811,6 +811,33 @@ async function sizeTablesFillFromEnv() {
   console.log(`[talles] ${filled} tablas completadas con la de su marca; sin referencia: ${JSON.stringify(Object.fromEntries(missing))}`);
 }
 
+/**
+ * Carga una tabla de talles a mano para una marca y género, en los productos que no tienen guía.
+ * SIZE_GUIDE_SET='{"brand":"siux","gender":"hombre","category":"indumentaria","guide":{...}}'
+ */
+async function sizeGuideSetFromEnv() {
+  const raw = process.env.SIZE_GUIDE_SET?.trim();
+  if (!raw) return;
+  const job = JSON.parse(raw) as { brand: string; gender: string; category: string; guide: NonNullable<typeof products.$inferSelect.sizeGuide>; overwrite?: boolean };
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, brand: products.brand, tags: products.tags, sizeGuide: products.sizeGuide, sizes: products.sizes })
+    .from(products)
+    .where(eq(products.category, job.category));
+  let done = 0;
+  for (const row of rows) {
+    if (row.brand.toLowerCase() !== job.brand.toLowerCase()) continue;
+    if (row.sizeGuide && !job.overwrite) continue;
+    const tags = cleanTags(row.tags);
+    const gender = tags.includes("genero:junior") ? "junior" : tags.includes("genero:mujer") && !tags.includes("genero:hombre") ? "mujer" : "hombre";
+    if (gender !== job.gender) continue;
+    await db.update(products).set({ sizeGuide: job.guide }).where(eq(products.id, row.id));
+    done++;
+  }
+  console.log(`[talles] tabla ${job.brand} ${job.gender} cargada en ${done} productos`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -893,6 +920,7 @@ export async function importFromEnv() {
   await camisetaFromEnv().catch((error) => console.error("[ropa] Error:", error));
   await sizeTablesFromEnv().catch((error) => console.error("[talles] Error:", error));
   await sizeTablesFillFromEnv().catch((error) => console.error("[talles] Error:", error));
+  await sizeGuideSetFromEnv().catch((error) => console.error("[talles] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
