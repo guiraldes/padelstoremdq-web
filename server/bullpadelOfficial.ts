@@ -28,8 +28,45 @@ const clean = (text: string) =>
     .trim();
 
 async function get(url: string) {
-  const response = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30_000) });
-  return response.ok ? response.text() : "";
+  const response = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30_000), redirect: "follow" });
+  const text = response.ok ? await response.text() : "";
+  if (!response.ok) console.log(`[bullpadel-oficial] ${url} → ${response.status}`);
+  return text;
+}
+
+/** Ids de producto en bullpadel.com (colección 26), por slug de nuestra tienda. */
+const IDS: Record<string, number[]> = {
+  "vertex-05-geo": [5678],
+  "ionic-power": [5691],
+  "vertex-advanced": [5694],
+  "vertex-05": [5677],
+  "neuron-02": [5684],
+  pearl: [5625],
+  "ionic-control": [5692],
+  "hack-hybrid": [5675],
+  "vertex-woman": [5681],
+  "flow-legend": [5687],
+  "elite-woman": [5688],
+  "xplo-comfort": [5683],
+  "hack-04": [5674],
+  "neuron-edge-02": [5685],
+  xplo: [5682],
+  wonder: [5686, 5689, 5690, 5693, 5680, 5679],
+};
+
+async function officialById(slug: string, name: string) {
+  const key = slug.replace(/^paleta-bullpadel-/, "").replace(/-20\d\d$/, "");
+  const ids = IDS[key];
+  if (!ids) return null;
+  const wanted = modelTokens(name).filter((t) => !/^\d+$/.test(t));
+  for (const id of ids) {
+    const html = await get(`${SITE}/index.php?id_product=${id}&controller=product`);
+    const title = clean(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "").toLowerCase();
+    if (!html) continue;
+    if (ids.length > 1 && !wanted.every((t) => title.includes(t === "w" ? " w" : t))) continue;
+    return { html, title, url: `${SITE}/index.php?id_product=${id}&controller=product` };
+  }
+  return null;
 }
 
 /** "Paleta Bullpadel Vertex 05 Geo 2026" → ["vertex","05","geo"] */
@@ -135,19 +172,26 @@ export async function bullpadelOfficialFromEnv() {
   const db = await getDb();
   if (!db) return;
   const rows = await db
-    .select({ id: products.id, name: products.name })
+    .select({ id: products.id, name: products.name, slug: products.slug })
     .from(products)
     .where(and(eq(products.category, "paletas"), like(products.name, `%Bullpadel%${year}%`)));
   const yearShort = year.slice(2);
   let done = 0;
   for (const row of rows) {
     try {
-      const url = await findOfficialUrl(row.name, yearShort);
+      // nombre sin caracteres invisibles
+      const cleanName = row.name.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+      if (cleanName !== row.name) {
+        await db.update(products).set({ name: cleanName, shortName: cleanName.replace(/^paleta\s+bullpadel\s+/i, "") }).where(eq(products.id, row.id));
+        row.name = cleanName;
+      }
+      const page = await officialById(row.slug, row.name);
+      const url = page?.url ?? (await findOfficialUrl(row.name, yearShort));
       if (!url) {
         console.log(`[bullpadel-oficial] sin página oficial: ${row.name}`);
         continue;
       }
-      const data = parseOfficial(await get(url));
+      const data = parseOfficial(page?.html ?? (await get(url)));
       const shape = first(data, "forma", "way");
       const balanceText = first(data, "balance");
       const balanceNum = balanceText && /≈|\d/.test(balanceText) ? balanceText.replace(/≈\s*/, "") : null;
@@ -195,7 +239,7 @@ export async function bullpadelOfficialFromEnv() {
         })
         .where(eq(products.id, row.id));
       done++;
-      console.log(`[bullpadel-oficial] ${row.name} ← ${url} · ${specs.length} datos (${specs.map((s) => s.label).join(", ")})`);
+      console.log(`[bullpadel-oficial] ${row.name} ← ${page?.title ?? url} · ${specs.map((s) => `${s.label}=${s.value}`).join(" | ")}`);
     } catch (error) {
       console.error(`[bullpadel-oficial] ${row.name}:`, (error as Error).message);
     }
