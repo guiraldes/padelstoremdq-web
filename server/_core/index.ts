@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { createAdminRouter } from "../admin";
 import { createPosRouter } from "../pos";
+import { createStockAlertsRouter } from "../stockAlerts";
 import { importFromEnv } from "../shopifyImport";
 import { importBackupIfEmpty } from "../importBackup";
 import { ensureSchema } from "../migrations";
@@ -26,6 +27,7 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api", createAdminRouter());
   app.use("/api", createPosRouter());
+  app.use("/api", createStockAlertsRouter());
 
   // En desarrollo usa Vite; en producción sirve los archivos compilados
   if (process.env.NODE_ENV === "development") {

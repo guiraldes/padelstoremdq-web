@@ -150,3 +150,19 @@ export const saleItems = mysqlTable("sale_items", {
 
 export type SaleRow = typeof sales.$inferSelect;
 export type SaleItemRow = typeof saleItems.$inferSelect;
+
+/** Clientes que pidieron aviso cuando vuelva a entrar stock de un producto. */
+export const stockAlerts = mysqlTable("stock_alerts", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  productName: varchar("productName", { length: 200 }).notNull(),
+  brand: varchar("brand", { length: 80 }),
+  variant: varchar("variant", { length: 80 }),
+  firstName: varchar("firstName", { length: 80 }).notNull(),
+  lastName: varchar("lastName", { length: 80 }).notNull(),
+  email: varchar("email", { length: 160 }).notNull(),
+  phone: varchar("phone", { length: 40 }).notNull(),
+  status: varchar("status", { length: 12 }).default("pendiente").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  notifiedAt: timestamp("notifiedAt"),
+});

@@ -47,6 +47,9 @@ export async function ensureSchema() {
     await conn.query(
       "CREATE TABLE IF NOT EXISTS `sale_items` (`id` int NOT NULL AUTO_INCREMENT, `saleId` int NOT NULL, `productId` int NOT NULL, `name` varchar(200) NOT NULL, `brand` varchar(80) DEFAULT NULL, `size` varchar(40) DEFAULT NULL, `qty` int NOT NULL, `unitPrice` int NOT NULL, PRIMARY KEY (`id`), KEY `sale_items_saleId` (`saleId`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `stock_alerts` (`id` int NOT NULL AUTO_INCREMENT, `productId` int NOT NULL, `productName` varchar(200) NOT NULL, `brand` varchar(80) DEFAULT NULL, `variant` varchar(80) DEFAULT NULL, `firstName` varchar(80) NOT NULL, `lastName` varchar(80) NOT NULL, `email` varchar(160) NOT NULL, `phone` varchar(40) NOT NULL, `status` varchar(12) NOT NULL DEFAULT 'pendiente', `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `notifiedAt` timestamp NULL DEFAULT NULL, PRIMARY KEY (`id`), KEY `stock_alerts_productId` (`productId`), KEY `stock_alerts_status` (`status`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
   } finally {
     await conn.end();
   }

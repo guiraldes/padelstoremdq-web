@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
-import { Plus, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { Plus, ArrowRight, ArrowUpRight, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
+import StockAlertDialog from "@/components/StockAlertDialog";
 import { Link } from "wouter";
 import {
   formatARS,
@@ -24,6 +25,8 @@ export default function ProductCard({ product }: { product: Product }) {
   const gallery = (product.images?.length ? product.images : [product.image]).slice(0, 10);
   const [slide, setSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [alertOpen, setAlertOpen] = useState(false);
+  const closeAlert = useCallback(() => setAlertOpen(false), []);
   const [manualOverride, setManualOverride] = useState(false);
   const touchStartX = useRef<number | null>(null);
   const activeImage = gallery[slide] ?? product.image;
@@ -261,18 +264,25 @@ export default function ProductCard({ product }: { product: Product }) {
                     </button>
                   )
                 ) : (
-                  <Link
-                    href={`/producto/${product.slug}`}
-                    className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-gold/80 hover:text-gold"
+                  <button
+                    type="button"
+                    onClick={() => setAlertOpen(true)}
+                    aria-label={`Avisarme cuando ingrese ${product.name}`}
+                    title="Avisame cuando ingrese"
+                    className="flex h-8 shrink-0 items-center gap-1.5 border border-gold/40 px-2 font-mono text-[9px] uppercase tracking-[0.1em] text-gold transition-colors hover:bg-gold hover:text-on-gold sm:h-9 sm:px-2.5"
                   >
-                    Consultar
-                  </Link>
+                    <BellRing className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Avisame</span>
+                  </button>
                 )}
               </div>
             </>
           )}
         </div>
       </div>
+      {soldOut ? (
+        <StockAlertDialog open={alertOpen} onClose={closeAlert} slug={product.slug} productName={product.name} />
+      ) : null}
     </article>
   );
 }

@@ -25,10 +25,11 @@ import {
 import ProductEditor from "./ProductEditor";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
+import StockAlertsPanel from "./StockAlertsPanel";
 import ImportPanel from "./ImportPanel";
 import ThemeSwitch from "./ThemeSwitch";
 
-type Tab = "productos" | "informes" | "sitio";
+type Tab = "productos" | "informes" | "interesados" | "sitio";
 type StockFilter = "todos" | "con" | "sin";
 
 type Session = "loading" | "out" | "in";
@@ -251,11 +252,12 @@ export default function AdminApp() {
             </button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 px-5">
+        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5">
           {(
             [
               ["productos", "Productos"],
               ["informes", "Informes"],
+              ["interesados", "Interesados"],
               ["sitio", "Sitio"],
             ] as [Tab, string][]
           ).map(([value, label]) => (
@@ -275,6 +277,7 @@ export default function AdminApp() {
 
       <main className="mx-auto max-w-7xl px-5 pt-8">
         {tab === "informes" ? <ReportsPanel products={products} /> : null}
+        {tab === "interesados" ? <StockAlertsPanel notify={notify} /> : null}
         {tab === "sitio" ? (
           <>
             <SitePanel notify={notify} />

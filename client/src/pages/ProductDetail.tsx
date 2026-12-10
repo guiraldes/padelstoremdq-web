@@ -23,8 +23,10 @@ import {
   Sparkles,
   Truck,
   X,
+  BellRing,
 } from "lucide-react";
 import ShareButton from "@/components/ShareButton";
+import StockAlertDialog from "@/components/StockAlertDialog";
 import {
   formatARS,
   getCategory,
@@ -119,6 +121,8 @@ export default function ProductDetail() {
   const [sizeError, setSizeError] = useState(false);
   const [colorError, setColorError] = useState(false);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [alertOpen, setAlertOpen] = useState(false);
+  const closeAlert = useCallback(() => setAlertOpen(false), []);
   const [imageIndex, setImageIndex] = useState(0);
   /** Foto abierta a pantalla completa (null = cerrado). */
   const [lightbox, setLightbox] = useState<number | null>(null);
@@ -147,6 +151,7 @@ export default function ProductDetail() {
     setSizeError(false);
     setColorError(false);
     setShowSizeGuide(false);
+    setAlertOpen(false);
     setImageIndex(0);
     setAutoPlay(true);
     setIsHoverPaused(false);
@@ -526,7 +531,7 @@ export default function ProductDetail() {
             {soldOut ? (
               <div className="absolute inset-x-0 bottom-0 z-10 bg-ink/90 px-5 py-4 text-center backdrop-blur-sm">
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-gold">
-                  Sin stock · consultanos reposición
+                  Sin stock · te avisamos cuando ingrese
                 </p>
               </div>
             ) : null}
@@ -688,7 +693,7 @@ export default function ProductDetail() {
               {priceOnRequest
                 ? "Precio y disponibilidad por consulta"
                 : soldOut
-                  ? "Sin stock · consultanos reposición"
+                  ? "Sin stock · dejanos tus datos y te avisamos cuando ingrese"
                   : product.stock <= 2
                   ? product.stock === 1
                     ? "Última unidad en el local"
@@ -898,7 +903,7 @@ export default function ProductDetail() {
                 </div>
               ) : null}
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <div className="flex items-center justify-between border border-ivory/20 sm:w-32">
+                <div className={`flex items-center justify-between border border-ivory/20 sm:w-32 ${soldOut ? "hidden" : ""}`}>
                   <button
                     type="button"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -918,17 +923,25 @@ export default function ProductDetail() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAdd}
-                  disabled={soldOut}
-                  className={`gold-button flex flex-1 items-center justify-center gap-2 px-6 py-4 text-xs ${
-                    soldOut ? "cursor-not-allowed opacity-40" : ""
-                  }`}
-                >
-                  <ShoppingBag className="h-4 w-4" />
-                  {soldOut ? "Sin stock" : "Sumar al bolso"}
-                </button>
+                {soldOut ? (
+                  <button
+                    type="button"
+                    onClick={() => setAlertOpen(true)}
+                    className="gold-button flex flex-1 items-center justify-center gap-2 px-6 py-4 text-xs"
+                  >
+                    <BellRing className="h-4 w-4" />
+                    Sin stock · Avisame cuando ingrese
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleAdd}
+                    className="gold-button flex flex-1 items-center justify-center gap-2 px-6 py-4 text-xs"
+                  >
+                    <ShoppingBag className="h-4 w-4" />
+                    Sumar al bolso
+                  </button>
+                )}
               </div>
               {(colorError || sizeError) && !soldOut ? (
                 <p className="mt-2.5 text-xs font-medium text-gold-light">
@@ -1116,15 +1129,23 @@ export default function ProductDetail() {
           ) : (
             <button
               type="button"
-              onClick={handleAdd}
-              disabled={soldOut}
-              className={`gold-button px-5 py-3 text-[10px] ${soldOut ? "opacity-40" : ""}`}
+              onClick={soldOut ? () => setAlertOpen(true) : handleAdd}
+              className="gold-button flex items-center gap-1.5 px-5 py-3 text-[10px]"
             >
-              {soldOut ? "Sin stock" : "Sumar"}
+              {soldOut ? <BellRing className="h-3.5 w-3.5" /> : null}
+              {soldOut ? "Avisame" : "Sumar"}
             </button>
           )}
         </div>
       </div>
+
+      <StockAlertDialog
+        open={alertOpen}
+        onClose={closeAlert}
+        slug={product.slug}
+        productName={product.name}
+        variant={variantSummary || undefined}
+      />
 
       {/* Modal superpuesto de Tabla de talles */}
       {product.sizeGuide && showSizeGuide ? (
