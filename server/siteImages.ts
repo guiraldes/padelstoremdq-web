@@ -285,9 +285,29 @@ async function brandLogosFromEnv() {
   console.log(`[logos] ${found.size} logos guardados de ${imgs.length} imágenes revisadas`);
 }
 
+/** Lista los enlaces del menú de la tienda de origen: MENU_DUMP=texto del menú (ej. "Accesorios"). */
+async function menuDumpFromEnv() {
+  const label = process.env.MENU_DUMP?.trim();
+  if (!label) return;
+  const html = await (await fetch("https://padelproshop.com/es-ar", { signal: AbortSignal.timeout(30_000) })).text();
+  const start = html.search(new RegExp(`>\\s*${label}\\s*<`, "i"));
+  const chunk = start >= 0 ? html.slice(start, start + 60000) : html;
+  const seen = new Set<string>();
+  for (const m of chunk.matchAll(/<(a|summary|span|p|h\d)[^>]*?(?:href="([^"]+)")?[^>]*>([\s\S]{0,120}?)<\/\1>/gi)) {
+    const text = m[3].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!text || text.length > 60) continue;
+    const key = `${text}|${m[2] ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    console.log(`[menu] ${m[1]} | ${text} | ${m[2] ?? ""}`);
+    if (seen.size > 160) break;
+  }
+}
+
 export async function siteImagesFromEnv() {
   await ensureSiteImagesTable().catch((error) => console.error("[portada] tabla:", error));
   await candidatesFromEnv().catch((error) => console.error("[portada] candidatos:", error));
   await homeImagesFromEnv().catch((error) => console.error("[portada] imágenes:", error));
   await brandLogosFromEnv().catch((error) => console.error("[logos]", error));
+  await menuDumpFromEnv().catch((error) => console.error("[menu]", error));
 }
