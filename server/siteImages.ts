@@ -236,6 +236,7 @@ async function brandLogosFromEnv() {
   }
   // Logos que no están en la portada: se prueban los nombres de archivo que usa la tienda ("Logo_Marca.webp").
   const guesses: Record<string, string[]> = {
+    head: ["Logo_Head", "Logo_HEAD"],
     "drop-shot": ["Logo_DropShot"],
     nox: ["Logo_Nox", "Logo_NOX"],
     wilson: ["Logo_Wilson"],
@@ -256,7 +257,7 @@ async function brandLogosFromEnv() {
     varlion: ["Logo_Varlion"],
   };
   for (const [slug, names] of Object.entries(guesses)) {
-    if (found.has(slug)) continue;
+    if (found.has(slug) && slug !== "head") continue;
     for (const name of names) {
       for (const ext of ["webp", "png", "svg"]) {
         const url = `https://padelproshop.com/cdn/shop/files/${name}.${ext}?height=32`;
@@ -266,7 +267,7 @@ async function brandLogosFromEnv() {
           break;
         }
       }
-      if (found.has(slug)) break;
+      if (found.get(slug)?.includes("Logo_")) break;
     }
   }
   for (const [slug, src] of found) {
