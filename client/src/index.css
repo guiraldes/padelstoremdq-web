@@ -498,3 +498,13 @@ html[data-theme="light"] input[type="checkbox"]:checked::before {
 html[data-theme="light"] input[type="checkbox"]:checked {
   border-color: var(--gold);
 }
+
+/* Logos de marca (negros en origen): blancos en modo oscuro, originales en modo claro */
+.brand-logo {
+  filter: invert(1) brightness(1.1);
+  opacity: 0.85;
+}
+html[data-theme="light"] .brand-logo {
+  filter: none;
+  opacity: 0.9;
+}

@@ -39,6 +39,28 @@ function useTicker() {
   return items;
 }
 
+/** Ícono del logo de la marca (se oculta si todavía no hay logo cargado). */
+function BrandLogo({ brand }: { brand: string }) {
+  const [ok, setOk] = useState(true);
+  const slug = brand
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  if (!ok) return <span className="inline-block h-5 w-6 shrink-0" aria-hidden="true" />;
+  return (
+    <img
+      src={`/api/site-images/brand-${slug}`}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      onError={() => setOk(false)}
+      className="brand-logo h-5 w-6 shrink-0 object-contain"
+    />
+  );
+}
+
 export default function Header() {
   const [location] = useLocation();
   const [open, setOpen] = useState(false);
@@ -232,8 +254,9 @@ export default function Header() {
                           <Link
                             key={brand}
                             href={`/tienda/${mega}?brand=${encodeURIComponent(brand)}`}
-                            className="text-sm text-ivory/60 transition-colors hover:text-gold"
+                            className="flex items-center gap-2.5 text-sm text-ivory/60 transition-colors hover:text-gold"
                           >
+                            <BrandLogo brand={brand} />
                             {brand}
                           </Link>
                         ))}
@@ -346,8 +369,9 @@ export default function Header() {
                     </Link>
                   );
                 }
-                const links = group.brands
+                const links: { label: string; href: string; brand?: string }[] = group.brands
                   ? brandsOf(subMenu).map((brand) => ({
+                      brand,
                       label: brand,
                       href: `/tienda/${subMenu}?brand=${encodeURIComponent(brand)}`,
                     }))
@@ -380,8 +404,9 @@ export default function Header() {
                             key={link.href}
                             href={link.href}
                             onClick={closeMenu}
-                            className="py-2.5 text-base text-ivory/70 hover:text-gold"
+                            className="flex items-center gap-3 py-2.5 text-base text-ivory/70 hover:text-gold"
                           >
+                            {link.brand ? <BrandLogo brand={link.brand} /> : null}
                             {link.label}
                           </Link>
                         ))}
