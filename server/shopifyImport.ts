@@ -10,6 +10,7 @@ import { describeShoe } from "./shoeCopy";
 import { ballSpecsFor } from "./ballSpecs";
 import { describeApparel, localizeApparelName } from "./apparelCopy";
 import { bullpadelSheet } from "./bullpadel2027";
+import { bullpadelOfficialFromEnv } from "./bullpadelOfficial";
 
 /**
  * Importa una colección pública de una tienda Shopify (padelproshop.com) como productos
@@ -1126,6 +1127,7 @@ export async function importFromEnv() {
   await sizeGuideSetFromEnv().catch((error) => console.error("[talles] Error:", error));
   await tiendanubeFromEnv().catch((error) => console.error("[tiendanube] Error:", error));
   await bullpadel2027FromEnv().catch((error) => console.error("[bullpadel] Error:", error));
+  await bullpadelOfficialFromEnv().catch((error) => console.error("[bullpadel-oficial] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
