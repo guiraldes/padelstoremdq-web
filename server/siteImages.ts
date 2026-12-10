@@ -231,7 +231,42 @@ async function brandLogosFromEnv() {
     if (process.env.BRAND_LOGOS_DEBUG === "1" && /logo|marca|brand|icon/i.test(hay)) console.log(`[logos] candidato: alt="${alt}" ${src}`);
     for (const slug of BRAND_SLUGS) {
       if (found.has(slug)) continue;
-      if (new RegExp(`(^|-)${slug}(-|$)`).test(hay) && /logo|icon|marca|brand|svg/i.test(`${hay} ${src}`)) found.set(slug, src.startsWith("//") ? `https:${src}` : src);
+      if (new RegExp(`(^|-)${slug.replace(/-/g, "-?")}(-|$)`).test(hay) && /logo|icon|marca|brand|svg/i.test(`${hay} ${src}`)) found.set(slug, src.startsWith("//") ? `https:${src}` : src);
+    }
+  }
+  // Logos que no están en la portada: se prueban los nombres de archivo que usa la tienda ("Logo_Marca.webp").
+  const guesses: Record<string, string[]> = {
+    "drop-shot": ["Logo_DropShot"],
+    nox: ["Logo_Nox", "Logo_NOX"],
+    wilson: ["Logo_Wilson"],
+    siux: ["Logo_Siux", "Logo_SIUX"],
+    lacoste: ["Logo_Lacoste"],
+    lok: ["Logo_Lok", "Logo_LOK"],
+    oxdog: ["Logo_Oxdog"],
+    starvie: ["Logo_StarVie", "Logo_Starvie"],
+    "star-vie": ["Logo_StarVie", "Logo_Starvie"],
+    "vibor-a": ["Logo_Vibora", "Logo_Vibor-a", "Logo_Vibor_a"],
+    mizuno: ["Logo_Mizuno"],
+    tecnifibre: ["Logo_Tecnifibre"],
+    dunlop: ["Logo_Dunlop"],
+    puma: ["Logo_Puma"],
+    "k-swiss": ["Logo_KSwiss", "Logo_K-Swiss"],
+    "royal-padel": ["Logo_RoyalPadel", "Logo_Royal_Padel"],
+    "black-crown": ["Logo_BlackCrown", "Logo_Black_Crown"],
+    varlion: ["Logo_Varlion"],
+  };
+  for (const [slug, names] of Object.entries(guesses)) {
+    if (found.has(slug)) continue;
+    for (const name of names) {
+      for (const ext of ["webp", "png", "svg"]) {
+        const url = `https://padelproshop.com/cdn/shop/files/${name}.${ext}?height=32`;
+        const head = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+        if (head?.ok && /^image\//.test(head.headers.get("content-type") ?? "")) {
+          found.set(slug, url);
+          break;
+        }
+      }
+      if (found.has(slug)) break;
     }
   }
   for (const [slug, src] of found) {
