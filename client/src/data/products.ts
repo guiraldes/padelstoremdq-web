@@ -654,7 +654,7 @@ export const subcategories: Partial<
       title: "Ropa de hombre",
       allTag: "genero:hombre",
       items: [
-        { label: "Remeras", tag: "ropa:hombre-remeras" },
+        { label: "Camisetas", tag: "ropa:hombre-remeras" },
         { label: "Chombas", tag: "ropa:hombre-chombas" },
         { label: "Pantalones", tag: "ropa:hombre-pantalones" },
         { label: "Buzos y camperas", tag: "ropa:hombre-buzos" },
@@ -666,7 +666,7 @@ export const subcategories: Partial<
       title: "Ropa de mujer",
       allTag: "genero:mujer",
       items: [
-        { label: "Remeras", tag: "ropa:mujer-remeras" },
+        { label: "Camisetas", tag: "ropa:mujer-remeras" },
         { label: "Polleras", tag: "ropa:mujer-polleras" },
         { label: "Vestidos", tag: "ropa:mujer-vestidos" },
         { label: "Pantalones y calzas", tag: "ropa:mujer-pantalones-calzas" },
@@ -679,7 +679,7 @@ export const subcategories: Partial<
       title: "Ropa junior",
       allTag: "genero:junior",
       items: [
-        { label: "Remeras", tag: "ropa:junior-remeras" },
+        { label: "Camisetas", tag: "ropa:junior-remeras" },
         { label: "Pantalones", tag: "ropa:junior-pantalones" },
         { label: "Buzos", tag: "ropa:junior-buzos" },
       ],

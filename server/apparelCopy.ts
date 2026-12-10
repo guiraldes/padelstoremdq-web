@@ -34,11 +34,11 @@ const GARMENTS: { match: RegExp; garment: Garment }[] = [
   { match: /campera|chaqueta|jacket|rompevientos|chaleco/i, garment: { label: "Campera", noun: "campera", plural: false, female: true, text: "Abriga en la entrada en calor y en los días de viento, sin restar libertad a los brazos." } },
   { match: /buzo|sudadera|hoodie|sweat/i, garment: { label: "Buzo", noun: "buzo", plural: false, female: false, text: "Abriga en la entrada en calor y en los días frescos, con un tejido suave y cómodo." } },
   { match: /calcet|medias|socks/i, garment: { label: "Medias", noun: "medias", plural: true, female: true, text: "Con zonas acolchadas para amortiguar los impactos y un tejido que ayuda a evitar ampollas." } },
-  { match: /camiseta|remera|t-?shirt|playera|jersey|\btee\b/i, garment: { label: "Remera", noun: "remera", plural: false, female: true, text: "Tejido liviano y transpirable que se seca rápido, para mantenerte fresco en los puntos largos." } },
+  { match: /camiseta|remera|t-?shirt|playera|jersey|\btee\b/i, garment: { label: "Camiseta", noun: "camiseta", plural: false, female: true, text: "Tejido liviano y transpirable que se seca rápido, para mantenerte fresco en los puntos largos." } },
 ];
 
 const TAG_GARMENT: Record<string, RegExp> = {
-  remeras: /remera/i,
+  remeras: /camiseta/i,
   chombas: /chomba/i,
   pantalones: /pantal/i,
   "pantalones-calzas": /pantal/i,
@@ -128,7 +128,6 @@ export function describeApparel(input: ApparelInput) {
 /** Pasa los nombres de prendas al uso argentino (camiseta → remera, falda → pollera, etc.). */
 export function localizeApparelName(title: string) {
   return title
-    .replace(/\bCamisetas?\b/gi, (m) => (m.toLowerCase().endsWith("s") ? "Remeras" : "Remera"))
     .replace(/\bCalcetines\b/gi, "Medias")
     .replace(/\bFaldas?\b/gi, (m) => (m.toLowerCase().endsWith("s") ? "Polleras" : "Pollera"))
     .replace(/\bSudaderas?\b/gi, (m) => (m.toLowerCase().endsWith("s") ? "Buzos" : "Buzo"))

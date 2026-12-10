@@ -667,6 +667,132 @@ async function untagFromEnv() {
   }
 }
 
+const decodeHtml = (text: string) =>
+  text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&rsquo;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Lee la primera tabla de talles ("Encontrá tu talle") de la página del producto en la tienda de origen. */
+export function parseSizeTable(html: string) {
+  const anchor = html.search(/encontr[aá] tu talle|gu[ií]a de talles|gu[ií]a de tallas|tabla de talles/i);
+  const from = anchor >= 0 ? anchor : 0;
+  const tableMatch = html.slice(from).match(/<table[\s\S]*?<\/table>/i);
+  if (!tableMatch) return null;
+  const rows = [...tableMatch[0].matchAll(/<tr[\s\S]*?<\/tr>/gi)]
+    .map((tr) => [...tr[0].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((cell) => decodeHtml(cell[1])))
+    .filter((cells) => cells.length >= 2 && cells.some(Boolean));
+  if (rows.length < 2) return null;
+  const [head, ...body] = rows;
+  // Si los talles vienen como columnas (S, M, L…), se da vuelta la tabla: un renglón por talle.
+  const sizeLike = (cell: string) => /^(x{0,3}s|m|x{0,4}l|\d{1,2}(\/\d{1,2})?|\d{1,2}\s?a[ñn]os|[2-6]xl|u|[tT]\d)$/i.test(cell.trim());
+  const headSizes = head.slice(1).filter(sizeLike).length;
+  const bodySizes = body.filter((row) => sizeLike(row[0] ?? "")).length;
+  if (headSizes > bodySizes && headSizes >= 2) {
+    const sizes = head.slice(1);
+    return {
+      columns: ["Talle", ...body.map((row) => row[0])],
+      rows: sizes.map((size, i) => ({ label: size, values: body.map((row) => row[i + 1] ?? "") })),
+      headLabel: head[0],
+    };
+  }
+  return {
+    columns: head,
+    rows: body.map(([label, ...values]) => ({ label, values })),
+    headLabel: head[0],
+  };
+}
+
+/**
+ * Copia la tabla de talles de la página de cada producto importado (ropa y zapatillas).
+ * SIZE_TABLES="indumentaria,calzado" ; en zapatillas solo completa las que no tienen guía.
+ */
+async function sizeTablesFromEnv() {
+  const raw = process.env.SIZE_TABLES?.trim();
+  if (!raw) return;
+  const db = await getDb();
+  if (!db) return;
+  const categories = raw.split(",").map((c) => c.trim()).filter(Boolean);
+  const rows = await db
+    .select({ id: products.id, slug: products.slug, name: products.name, brand: products.brand, category: products.category, sizeGuide: products.sizeGuide, tags: products.tags })
+    .from(products)
+    .where(and(inArray(products.category, categories), eq(products.sortOrder, 1000)));
+  let done = 0;
+  let none = 0;
+  let failed = 0;
+  let logged = 0;
+  for (const row of rows) {
+    if (row.category === "calzado" && row.sizeGuide) continue;
+    const handle = row.slug.replace(/-\d+$/, "");
+    try {
+      const response = await fetch(`https://padelproshop.com/es-ar/products/${row.slug}`, { signal: AbortSignal.timeout(20_000) });
+      let html = response.ok ? await response.text() : "";
+      if (!html && handle !== row.slug) {
+        const retry = await fetch(`https://padelproshop.com/es-ar/products/${handle}`, { signal: AbortSignal.timeout(20_000) });
+        html = retry.ok ? await retry.text() : "";
+      }
+      const table = html ? parseSizeTable(html) : null;
+      if (!table) {
+        none++;
+        if (logged < 2 && html) {
+          const at = html.search(/talle|talla/i);
+          console.log(`[talles] sin tabla en ${row.slug}: …${html.slice(Math.max(0, at - 300), at + 900).replace(/\s+/g, " ")}…`);
+          logged++;
+        }
+        continue;
+      }
+      const tags = cleanTags(row.tags);
+      const gender = tags.includes("genero:mujer") ? "Mujer" : tags.includes("genero:junior") ? "Junior" : tags.includes("genero:hombre") ? "Hombre" : "";
+      const guide = {
+        title: row.category === "calzado" ? "Guía de talles de zapatillas" : "Guía de talles",
+        subtitle: [row.brand, gender].filter(Boolean).join(" · "),
+        note:
+          row.category === "calzado"
+            ? "Medí tu pie descalzo, del talón a la punta del dedo más largo. Si estás entre dos talles, elegí el más grande."
+            : "Medidas del cuerpo en centímetros. Medí pecho, cintura y cadera sobre la ropa interior; si estás entre dos talles, elegí el más grande.",
+        columns: table.columns,
+        rows: table.rows,
+      };
+      await db.update(products).set({ sizeGuide: guide }).where(eq(products.id, row.id));
+      done++;
+      if (done <= 2) console.log(`[talles] ejemplo ${row.slug}: ${JSON.stringify({ head: table.headLabel, columns: table.columns, rows: table.rows.slice(0, 3) })}`);
+    } catch {
+      failed++;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  console.log(`[talles] ${done} tablas cargadas, ${none} productos sin tabla en origen, ${failed} con error (de ${rows.length})`);
+}
+
+/** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
+async function camisetaFromEnv() {
+  if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db
+    .select({ id: products.id, slug: products.slug, name: products.name, shortName: products.shortName, brand: products.brand, tags: products.tags, sizes: products.sizes })
+    .from(products)
+    .where(and(eq(products.category, "indumentaria"), eq(products.sortOrder, 1000)));
+  let renamed = 0;
+  for (const row of rows) {
+    const fix = (text: string) => text.replace(/\bRemeras\b/g, "Camisetas").replace(/\bRemera\b/g, "Camiseta");
+    const name = fix(row.name);
+    const copy = describeApparel({ slug: row.slug, name, brand: row.brand, tags: cleanTags(row.tags), sizes: (row.sizes ?? []).map(String) });
+    await db
+      .update(products)
+      .set({ name, shortName: fix(row.shortName), summary: copy.summary, description: copy.description, specs: copy.specs })
+      .where(eq(products.id, row.id));
+    if (name !== row.name) renamed++;
+  }
+  console.log(`[ropa] ${renamed} renombradas a Camiseta, ${rows.length} textos actualizados`);
+}
+
 /** Lista en el log los productos de una categoría con su precio: LIST_CATEGORY="pelotas". */
 async function listFromEnv() {
   const category = process.env.LIST_CATEGORY?.trim();
@@ -723,6 +849,8 @@ export async function importFromEnv() {
   await deleteBrandsFromEnv().catch((error) => console.error("[marcas] Error:", error));
   await ballSpecsFromEnv().catch((error) => console.error("[fichas] Error:", error));
   await untagFromEnv().catch((error) => console.error("[etiquetas] Error:", error));
+  await camisetaFromEnv().catch((error) => console.error("[ropa] Error:", error));
+  await sizeTablesFromEnv().catch((error) => console.error("[talles] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
