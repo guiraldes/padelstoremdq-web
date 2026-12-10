@@ -841,12 +841,14 @@ async function sizeGuideSetFromEnv() {
 
 /** Fotos del producto en una página de Tiendanube (galería principal, sin productos relacionados). */
 function tnImages(html: string) {
-  const imageRe = /(?:https?:)?\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"'\s,]+?-1024-1024\.(?:webp|jpe?g|png)/g;
-  const firstAt = html.search(imageRe);
-  if (firstAt < 0) return [];
-  const related = html.slice(firstAt).search(/productos similares|related-products|js-related|Tambi[eé]n te puede interesar/i);
-  const gallery = related > 0 ? html.slice(firstAt, firstAt + related) : html.slice(firstAt);
-  return [...new Set([...gallery.matchAll(imageRe)].map((m) => (m[0].startsWith("//") ? `https:${m[0]}` : m[0])))].slice(0, 6);
+  const imageRe = /(?:https?:)?\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"'\s,]+?(\d{14})-1024-1024\.(?:webp|jpe?g|png)/g;
+  const all = [...html.matchAll(imageRe)];
+  if (!all.length) return [];
+  // Las fotos de un mismo producto se subieron juntas: comparten el comienzo del sello numérico.
+  const stamp = all[0][1].slice(0, 9);
+  return [
+    ...new Set(all.filter((m) => m[1].slice(0, 9) === stamp).map((m) => (m[0].startsWith("//") ? `https:${m[0]}` : m[0]))),
+  ].slice(0, 6);
 }
 
 async function saveTnImages(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, productId: number, html: string) {
@@ -874,9 +876,14 @@ async function saveTnImages(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, 
 async function tiendanubeFromEnv() {
   const raw = process.env.TN_IMPORT?.trim();
   if (!raw) return;
-  const job = JSON.parse(raw) as { list?: string; urls?: string[]; category: string; brand: string; fixImages?: boolean };
+  const job = JSON.parse(raw) as { list?: string; urls?: string[]; category: string; brand: string; fixImages?: boolean; resetIds?: number[] };
   const db = await getDb();
   if (!db) return;
+  if (job.resetIds?.length) {
+    await db.delete(productImages).where(inArray(productImages.productId, job.resetIds));
+    await db.delete(products).where(inArray(products.id, job.resetIds));
+    console.log(`[tiendanube] borrados para reimportar: ${job.resetIds.join(", ")}`);
+  }
   const get = async (url: string) => {
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { "User-Agent": "Mozilla/5.0" } });
     return response.ok ? response.text() : "";
@@ -900,7 +907,7 @@ async function tiendanubeFromEnv() {
   for (const link of links) {
     try {
       const html = await get(`${link}/`);
-      const ld = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+      const lds = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
         .map((m) => {
           try {
             return JSON.parse(m[1]);
@@ -909,8 +916,12 @@ async function tiendanubeFromEnv() {
           }
         })
         .flat()
-        .find((entry) => entry && entry["@type"] === "Product");
-      let name = decodeHtml(String(ld?.name ?? html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "")).trim();
+        .filter((entry) => entry && entry["@type"] === "Product");
+      const ogTitle = decodeHtml(html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/)?.[1] ?? "");
+      let name = decodeHtml(String(ogTitle || html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] || ""))
+        .replace(/\s*[|–-]\s*padel\s*mdq.*$/i, "")
+        .trim();
+      const ownLd = lds.find((entry) => normalizeName(String(entry?.name ?? "")) === normalizeName(name));
       if (process.env.TN_DEBUG === "1") {
         const all = [...html.matchAll(/(?:https?:)?\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"'\s,]+?-1024-1024\.(?:webp|jpe?g|png)/g)];
         const uniq = [...new Set(all.map((m) => m[0].split("/").pop()))];
@@ -937,8 +948,9 @@ async function tiendanubeFromEnv() {
         continue;
       }
       names.add(key);
-      const offer = Array.isArray(ld?.offers) ? ld.offers[0] : ld?.offers;
-      const priceArs = Math.round(Number(offer?.price ?? 0));
+      const offer = Array.isArray(ownLd?.offers) ? ownLd.offers[0] : ownLd?.offers;
+      const metaPrice = html.match(/<meta[^>]+property="(?:product:price:amount|tiendanube:price)"[^>]+content="([\d.]+)"/)?.[1];
+      const priceArs = Math.round(Number(offer?.price ?? metaPrice ?? 0));
 
       const baseSlug = slugify(name);
       let slug = baseSlug;
