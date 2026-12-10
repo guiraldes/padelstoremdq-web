@@ -676,6 +676,60 @@ export const subcategories: Partial<
     },
     { title: "Marcas", brands: true },
   ],
+  accesorios: [
+    {
+      title: "Accesorios para paletas",
+      items: [
+        { label: "Grips y overgrips", tag: "acc:grips" },
+        { label: "Tambores", tag: "acc:tambores" },
+        { label: "Protectores", tag: "acc:protectores" },
+        { label: "Cordones", tag: "acc:cordones" },
+        { label: "Pesos y antivibradores", tag: "acc:pesos" },
+        { label: "Accesorios spin (arena)", tag: "acc:spin" },
+        { label: "Antisudor", tag: "acc:antisudor" },
+      ],
+    },
+    {
+      title: "Accesorios de ropa",
+      items: [
+        { label: "Gorras, gorros y viseras", tag: "acc:gorras" },
+        { label: "Vinchas", tag: "acc:vinchas" },
+        { label: "Toallas", tag: "acc:toallas" },
+        { label: "Muñequeras de algodón", tag: "acc:munequeras" },
+        { label: "Mangas de compresión", tag: "acc:mangas" },
+        { label: "Ball clip (sujetabolas)", tag: "acc:ballclip" },
+        { label: "Accesorios de zapatillas", tag: "acc:zapatillas" },
+      ],
+    },
+    {
+      title: "Accesorios para canchas",
+      items: [
+        { label: "Redes y cubre redes", tag: "acc:redes" },
+        { label: "Soporte de grabación", tag: "acc:grabacion" },
+        { label: "Conos, escaleras y pelotas de reacción", tag: "acc:entrenamiento" },
+        { label: "Protecciones para canchas", tag: "acc:canchas" },
+      ],
+    },
+    {
+      title: "Protecciones y medicina deportiva",
+      items: [
+        { label: "Muñequeras y coderas", tag: "acc:coderas" },
+        { label: "Rodilleras y tobilleras", tag: "acc:rodilleras" },
+        { label: "Anteojos deportivos", tag: "acc:anteojos" },
+        { label: "Material de estiramiento", tag: "acc:estiramiento" },
+        { label: "Tapes, sprays y bolsas de frío", tag: "acc:tapes" },
+      ],
+    },
+    {
+      title: "Otros accesorios",
+      items: [
+        { label: "Llaveros", tag: "acc:llaveros" },
+        { label: "Joyas", tag: "acc:joyas" },
+        { label: "Botellas y tazas", tag: "acc:botellas" },
+      ],
+    },
+    { title: "Marcas", brands: true },
+  ],
   bolsos: [
     {
       title: "Tipos de bolsos",

@@ -9,6 +9,7 @@ import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
 import { ballSpecsFor } from "./ballSpecs";
 import { describeApparel, localizeApparelName } from "./apparelCopy";
+import { describeAccessory } from "./accessoryCopy";
 import { bullpadelSheet } from "./bullpadel2027";
 import { bullpadelOfficialFromEnv } from "./bullpadelOfficial";
 import { bullpadel2026Sheet } from "./bullpadel2026";
@@ -299,7 +300,17 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
         ? shoeFields(item, brand, tags)
         : category === "indumentaria"
           ? { ...apparelFields(item, brand, tags), sizeGuide: null }
-          : null;
+          : category === "accesorios"
+            ? {
+                ...describeAccessory(item.title, brand, tags),
+                sizes: (() => {
+                  const option = (item.options ?? []).find((opt) => /tall|talla|size/i.test(opt.name));
+                  const values = (option?.values ?? []).map((v) => String(v).trim()).filter(Boolean);
+                  return values.length > 1 ? values.slice(0, 20) : null;
+                })(),
+                sizeGuide: null,
+              }
+            : null;
     const [inserted] = await db.insert(products).values({
       slug,
       name: item.title.slice(0, 200),

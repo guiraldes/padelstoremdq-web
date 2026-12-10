@@ -241,7 +241,7 @@ export default function Header() {
             onMouseEnter={() => openMega(mega)}
             onMouseLeave={closeMegaSoon}
           >
-            <div className="container flex gap-14 py-9">
+            <div className="container flex flex-wrap gap-x-12 gap-y-8 py-9">
               {subcategories[mega]!.map((group) => {
                 if (group.brands) {
                   const brands = brandsOf(mega);
