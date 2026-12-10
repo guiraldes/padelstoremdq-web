@@ -911,9 +911,20 @@ async function tiendanubeFromEnv() {
         .flat()
         .find((entry) => entry && entry["@type"] === "Product");
       let name = decodeHtml(String(ld?.name ?? html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "")).trim();
-      if (!name) continue;
+      if (process.env.TN_DEBUG === "1") {
+        const all = [...html.matchAll(/(?:https?:)?\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"'\s,]+?-1024-1024\.(?:webp|jpe?g|png)/g)];
+        const uniq = [...new Set(all.map((m) => m[0].split("/").pop()))];
+        console.log(`[tiendanube-debug] ${link} · ${html.length} bytes · nombre "${name}" · fotos 1024: ${uniq.length} · marcador en ${html.search(/productos similares|related-products|js-related|Tambi[eé]n te puede interesar/i)} · primera en ${all[0]?.index} · ${uniq.slice(0, 8).join(" ")}`);
+      }
+      if (!name) {
+        console.log(`[tiendanube] sin nombre: ${link}`);
+        continue;
+      }
       name = name.replace(/\s(\d{2})$/, (_m, yy) => ` 20${yy}`); // "Hack 05 27" → "Hack 05 2027"
-      if (!new RegExp(job.brand, "i").test(name)) continue;
+      if (!new RegExp(job.brand, "i").test(name)) {
+        console.log(`[tiendanube] otra marca: ${name}`);
+        continue;
+      }
       const key = normalizeName(name);
       if (names.has(key)) {
         const [row] = await db.select({ id: products.id }).from(products).where(eq(products.name, name)).limit(1);
