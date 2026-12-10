@@ -838,6 +838,121 @@ async function sizeGuideSetFromEnv() {
   console.log(`[talles] tabla ${job.brand} ${job.gender} cargada en ${done} productos`);
 }
 
+/**
+ * Importa paletas de una categoría de una tienda Tiendanube (nombre, fotos y precio de lista en pesos).
+ * TN_IMPORT='{"list":"https://.../2027-117fv/","category":"paletas","brand":"Bullpadel"}'
+ */
+async function tiendanubeFromEnv() {
+  const raw = process.env.TN_IMPORT?.trim();
+  if (!raw) return;
+  const job = JSON.parse(raw) as { list: string; category: string; brand: string };
+  const db = await getDb();
+  if (!db) return;
+  const get = async (url: string) => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { "User-Agent": "Mozilla/5.0" } });
+    return response.ok ? response.text() : "";
+  };
+  // 1) enlaces de productos de todas las páginas de la categoría
+  const base = job.list.split("?")[0];
+  const links = new Set<string>();
+  for (let page = 1; page <= 8; page++) {
+    const html = await get(`${base}?mpage=${page}`);
+    const before = links.size;
+    for (const m of html.matchAll(/href="(https?:\/\/[^"]+\/productos\/[^"/?]+)\/?/g)) links.add(m[1]);
+    if (links.size === before && page > 1) break;
+  }
+  console.log(`[tiendanube] ${links.size} productos en la categoría`);
+  const rate = (await getOfficialUsdRate()).rate;
+  const existing = await db.select({ name: products.name, slug: products.slug }).from(products);
+  const names = new Set(existing.map((row) => normalizeName(row.name)));
+  const slugs = new Set(existing.map((row) => row.slug));
+  let created = 0;
+  for (const link of links) {
+    try {
+      const html = await get(`${link}/`);
+      const ld = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+        .map((m) => {
+          try {
+            return JSON.parse(m[1]);
+          } catch {
+            return null;
+          }
+        })
+        .flat()
+        .find((entry) => entry && entry["@type"] === "Product");
+      let name = decodeHtml(String(ld?.name ?? html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "")).trim();
+      if (!name) continue;
+      name = name.replace(/\s(\d{2})$/, (_m, yy) => ` 20${yy}`); // "Hack 05 27" → "Hack 05 2027"
+      if (!new RegExp(job.brand, "i").test(name)) continue;
+      const key = normalizeName(name);
+      if (names.has(key)) {
+        console.log(`[tiendanube] ya estaba: ${name}`);
+        continue;
+      }
+      names.add(key);
+      const offer = Array.isArray(ld?.offers) ? ld.offers[0] : ld?.offers;
+      const priceArs = Math.round(Number(offer?.price ?? 0));
+      const images = [
+        ...new Set(
+          [...html.slice(0, Math.max(0, html.search(/productos similares|related-products|js-related|Tambi[eé]n te puede interesar/i)) || html.length).matchAll(/(https:\/\/[a-z]+-us\.mitiendanube\.com\/stores\/[^"' ]+?-1024-1024\.(?:webp|jpg|png))/g)].map((m) => m[1]),
+        ),
+      ].slice(0, 6);
+      const baseSlug = slugify(name);
+      let slug = baseSlug;
+      for (let n = 2; slugs.has(slug); n++) slug = `${baseSlug}-${n}`;
+      slugs.add(slug);
+      const shortName = name.replace(/^paleta\s+/i, "").replace(new RegExp(`^${job.brand}\\s+`, "i"), "");
+      const [inserted] = await db.insert(products).values({
+        slug,
+        name: name.slice(0, 200),
+        shortName: shortName.slice(0, 120),
+        category: job.category,
+        brand: job.brand,
+        price: priceArs || 0,
+        priceUsd: priceArs && rate ? formatUsdDecimal(priceArs / rate) : null,
+        priceUpdatedRate: priceArs && rate ? rate.toFixed(4) : null,
+        priceOnRequest: !priceArs,
+        stock: 0,
+        badge: "Nueva 2027",
+        summary: `Paleta ${job.brand} de la nueva colección 2027.`,
+        description: null,
+        shape: null,
+        balance: null,
+        core: null,
+        material: null,
+        levels: [],
+        sizes: null,
+        sizeGuide: null,
+        specs: [],
+        featured: false,
+        active: true,
+        sortOrder: 1000,
+        tags: ["coleccion:2027"],
+      });
+      const productId = Number(inserted.insertId);
+      let saved = 0;
+      for (const [sortOrder, src] of images.entries()) {
+        try {
+          const response = await fetch(src, { signal: AbortSignal.timeout(30_000) });
+          const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+          if (!response.ok || !IMAGE_TYPES.has(mime)) continue;
+          const buffer = Buffer.from(await response.arrayBuffer());
+          if (buffer.length > MAX_IMAGE_BYTES) continue;
+          await db.insert(productImages).values({ productId, sortOrder, mime, data: buffer.toString("base64"), sourceUrl: null });
+          saved++;
+        } catch {
+          /* foto salteada */
+        }
+      }
+      created++;
+      console.log(`[tiendanube] ${productId} | ${name} | $ ${priceArs} | ${saved} fotos | ${slug}`);
+    } catch (error) {
+      console.error(`[tiendanube] error en ${link}:`, (error as Error).message);
+    }
+  }
+  console.log(`[tiendanube] ${created} paletas nuevas (dólar oficial $ ${rate})`);
+}
+
 /** Vuelve a "Camiseta" en los nombres de ropa importada y rehace sus textos: APPAREL_CAMISETA=1. */
 async function camisetaFromEnv() {
   if (process.env.APPAREL_CAMISETA?.trim() !== "1") return;
@@ -921,6 +1036,7 @@ export async function importFromEnv() {
   await sizeTablesFromEnv().catch((error) => console.error("[talles] Error:", error));
   await sizeTablesFillFromEnv().catch((error) => console.error("[talles] Error:", error));
   await sizeGuideSetFromEnv().catch((error) => console.error("[talles] Error:", error));
+  await tiendanubeFromEnv().catch((error) => console.error("[tiendanube] Error:", error));
   await listFromEnv().catch((error) => console.error("[lista] Error:", error));
   // Varias importaciones separadas por ";": "url|categoria|tag1,tag2; url2|categoria|tag3"
   const raw = process.env.IMPORT_SHOPIFY?.trim();
