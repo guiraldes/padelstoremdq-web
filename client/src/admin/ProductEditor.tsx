@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { Camera, ImagePlus, Loader2, ScanBarcode, X } from "lucide-react";
+import { beep, CameraScanner, internalCode } from "./scanner";
 import {
   api,
   badges,
@@ -35,6 +36,7 @@ type FormState = {
   priceUsd: string;
   promoPct: string;
   tags: string[];
+  barcodes: string;
   priceOnRequest: boolean;
   stock: string;
   badge: string;
@@ -67,6 +69,7 @@ function initialState(product: AdminProduct | null): FormState {
     priceUsd: product?.priceUsd ? product.priceUsd.toFixed(2) : "",
     promoPct: product?.promoPct ? String(product.promoPct) : "",
     tags: product?.tags ?? [],
+    barcodes: (product?.barcodes ?? []).join("\n"),
     priceOnRequest: product?.priceOnRequest ?? false,
     stock: product ? String(product.stock) : "1",
     badge: product?.badge ?? "",
@@ -91,6 +94,7 @@ const num = (value: string) => parseNum(value);
 
 export default function ProductEditor({ product, exchangeRate, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(product));
+  const [scanning, setScanning] = useState(false);
 
   const fromUsd = (priceUsd: number | null, patch: Partial<FormState>) => {
     setForm((prev) => ({
@@ -188,6 +192,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
       stock: Number(form.stock.replace(/[^\d]/g, "")) || 0,
       specs: form.specs,
       sizes: form.sizes,
+      barcodes: form.barcodes,
       image: image ? { mime: image.mime, data: image.data } : undefined,
     };
     try {
@@ -322,6 +327,40 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
           </div>
 
           <div className="grid gap-4">
+            <div className="rounded-xl border border-line bg-panel-2/50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="!mb-0 flex items-center gap-1.5"><ScanBarcode size={14} className="text-gold" /> Códigos de barras / QR</label>
+                <button type="button" className="btn btn-ghost px-2.5 py-1 text-xs" onClick={() => setScanning(true)}>
+                  <Camera size={13} /> Escanear
+                </button>
+              </div>
+              <textarea
+                className={`${field} mt-2 font-mono`}
+                rows={2}
+                placeholder="Escaneá con la pistola o escribí el EAN. Uno por línea (ej. un código por color o talle)."
+                value={form.barcodes}
+                onChange={(e) => update("barcodes", e.target.value)}
+              />
+              <p className="mt-1 text-[0.68rem] text-paper/45">
+                {product ? (
+                  <>Código interno (si no tiene de fábrica): <span className="font-mono text-paper/70">{internalCode(product.id)}</span> · se imprime en las etiquetas.</>
+                ) : (
+                  "Al guardar se le asigna además un código interno para imprimir etiquetas."
+                )}
+              </p>
+            </div>
+            {scanning ? (
+              <CameraScanner
+                onClose={() => setScanning(false)}
+                onCode={(code) => {
+                  beep();
+                  setForm((prev) => {
+                    const list = prev.barcodes.split(/[\s,;]+/).filter(Boolean);
+                    return list.includes(code) ? prev : { ...prev, barcodes: [...list, code].join("\n") };
+                  });
+                }}
+              />
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label>Nombre</label>

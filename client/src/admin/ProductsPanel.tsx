@@ -3,6 +3,7 @@ import {
   Boxes,
   ChevronDown,
   ChevronRight,
+  Printer,
   CircleDollarSign,
   Eye,
   EyeOff,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { hasTag, subcategories, type CategorySlug } from "@/data/products";
+import { findByCode, internalCode, printLabels, useScannerKeys } from "./scanner";
 import { api, categories, marginOf, money, percent, usd, type AdminProduct } from "./api";
 
 type Props = {
@@ -32,7 +34,7 @@ type Props = {
 };
 
 type StockFilter = "todos" | "con" | "sin";
-type Flag = "sin-costo" | "sin-precio" | "ocultos" | "sin-foto" | "margen-bajo" | "promo";
+type Flag = "sin-codigo" | "sin-costo" | "sin-precio" | "ocultos" | "sin-foto" | "margen-bajo" | "promo";
 type Sort = "orden" | "nombre" | "precio-asc" | "precio-desc" | "stock" | "margen" | "nuevos";
 type View = "tabla" | "grilla";
 
@@ -46,6 +48,7 @@ const FLAGS: [Flag, string][] = [
   ["promo", "En promoción"],
   ["ocultos", "Ocultos"],
   ["sin-foto", "Sin foto"],
+  ["sin-codigo", "Sin código de barras"],
 ];
 
 const PAGE = 60;
@@ -122,13 +125,14 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
       if (flags.has("sin-precio") && !(product.priceOnRequest || !product.priceUsd)) return false;
       if (flags.has("ocultos") && product.active) return false;
       if (flags.has("sin-foto") && product.images.length) return false;
+      if (flags.has("sin-codigo") && product.barcodes?.length) return false;
       if (flags.has("promo") && !product.promoPct) return false;
       if (flags.has("margen-bajo")) {
         const m = marginOf(product.priceUsd, product.costUsd);
         if (m === null || m >= 0.15) return false;
       }
       if (words.length) {
-        const hay = `${product.name} ${product.brand} ${product.slug} ${(product.tags ?? []).join(" ")}`.toLowerCase();
+        const hay = `${product.name} ${product.brand} ${product.slug} ${(product.tags ?? []).join(" ")} ${(product.barcodes ?? []).join(" ")} ${internalCode(product.id)}`.toLowerCase();
         if (!words.every((word) => hay.includes(word))) return false;
       }
       return true;
@@ -224,6 +228,16 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
       isSelection: selected.size > 0,
     };
   }, [filtered, selected]);
+
+  // Pistola lectora en el panel: abre el producto escaneado (o lo busca).
+  useScannerKeys((code) => {
+    const hit = findByCode(products, code);
+    if (hit) onEdit(hit);
+    else {
+      setQuery(code);
+      notify(`Código ${code} sin asignar: buscalo y cargalo en el producto`, true);
+    }
+  });
 
   const visible = filtered.slice(0, limit);
   const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.id));
@@ -630,6 +644,16 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
               }}
             >
               <Boxes size={13} /> Stock
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost px-2.5 py-1.5 text-xs"
+              onClick={() => {
+                const copies = askNumber("¿Cuántas etiquetas por producto?", "1");
+                if (copies !== null && copies > 0) printLabels(products.filter((p) => selected.has(p.id)), Math.min(50, Math.round(copies)));
+              }}
+            >
+              <Printer size={13} /> Etiquetas
             </button>
             <button type="button" disabled={busy} className="btn btn-danger px-2.5 py-1.5 text-xs" onClick={() => void bulk("delete")}>
               <Trash2 size={13} /> Borrar

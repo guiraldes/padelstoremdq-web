@@ -71,6 +71,8 @@ export const products = mysqlTable("products", {
   promoPct: int("promoPct").default(0).notNull(),
   /** Subcategorías del producto, p. ej. ["genero:hombre", "suela:clay", "economicas"]. */
   tags: json("tags").$type<string[]>(),
+  /** Códigos de barras (EAN/UPC) o QR propios asignados al producto. */
+  barcodes: json("barcodes").$type<string[]>(),
   priceOnRequest: boolean("priceOnRequest").default(false).notNull(),
   stock: int("stock").notNull().default(0),
   badge: varchar("badge", { length: 40 }),
@@ -165,4 +167,24 @@ export const stockAlerts = mysqlTable("stock_alerts", {
   status: varchar("status", { length: 12 }).default("pendiente").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   notifiedAt: timestamp("notifiedAt"),
+});
+
+/** Conteos de inventario hechos con el lector (balances). */
+export const stockCounts = mysqlTable("stock_counts", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  category: varchar("category", { length: 40 }),
+  status: varchar("status", { length: 12 }).default("abierto").notNull(),
+  applied: boolean("applied").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  closedAt: timestamp("closedAt"),
+});
+
+export const stockCountItems = mysqlTable("stock_count_items", {
+  id: int("id").autoincrement().primaryKey(),
+  countId: int("countId").notNull(),
+  productId: int("productId").notNull(),
+  counted: int("counted").default(0).notNull(),
+  expected: int("expected"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

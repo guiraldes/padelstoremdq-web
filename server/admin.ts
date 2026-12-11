@@ -319,6 +319,32 @@ function parseSpecs(value: unknown) {
   return [];
 }
 
+/** Códigos de barras: sin espacios, únicos, máx. 20. Acepta array o texto separado por comas/líneas. */
+export function cleanBarcodes(value: unknown): string[] | null {
+  const list = Array.isArray(value) ? value : String(value ?? "").split(/[\s,;]+/);
+  const codes = [...new Set(list.map((v) => String(v ?? "").trim().replace(/\s+/g, "").slice(0, 80)).filter(Boolean))].slice(0, 20);
+  return codes.length ? codes : null;
+}
+
+/** Devuelve el primer código que ya usa otro producto (o null). */
+async function barcodeConflict(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  codes: string[] | null,
+  selfId?: number,
+) {
+  if (!codes?.length) return null;
+  const rows = await db
+    .select({ id: products.id, name: products.name, barcodes: products.barcodes })
+    .from(products)
+    .where(sql`${products.barcodes} IS NOT NULL`);
+  for (const row of rows) {
+    if (row.id === selfId) continue;
+    const hit = codes.find((code) => (row.barcodes ?? []).includes(code));
+    if (hit) return { code: hit, name: row.name };
+  }
+  return null;
+}
+
 function normalizeProduct(
   body: Record<string, unknown>,
   fallback: ProductRow | undefined,
@@ -382,6 +408,7 @@ function normalizeProduct(
         ? (fallback?.costUsd ?? null)
         : formatUsdDecimal(toPositiveDecimal(body.costUsd)),
     tags: body.tags === undefined ? (fallback?.tags ?? null) : cleanTags(body.tags),
+    barcodes: body.barcodes === undefined ? (fallback?.barcodes ?? null) : cleanBarcodes(body.barcodes),
     promoPct:
       body.promoPct === undefined
         ? (fallback?.promoPct ?? 0)
@@ -670,6 +697,11 @@ export function createAdminRouter() {
       res.status(400).json({ error: "El nombre es obligatorio" });
       return;
     }
+    const dupNew = await barcodeConflict(db, data.barcodes);
+    if (dupNew) {
+      res.status(409).json({ error: `El código ${dupNew.code} ya está asignado a "${dupNew.name}"` });
+      return;
+    }
     try {
       const [result] = await db.insert(products).values(data);
       const productId = Number(result.insertId);
@@ -773,6 +805,13 @@ export function createAdminRouter() {
       return;
     }
     const data = normalizeProduct(req.body ?? {}, current, exchangeRate.rate);
+    if (req.body?.barcodes !== undefined) {
+      const dup = await barcodeConflict(db, data.barcodes, id);
+      if (dup) {
+        res.status(409).json({ error: `El código ${dup.code} ya está asignado a "${dup.name}"` });
+        return;
+      }
+    }
     try {
       await db.update(products).set(data).where(eq(products.id, id));
       const image = parseBase64Image(req.body?.image);

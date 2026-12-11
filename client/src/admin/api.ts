@@ -12,6 +12,7 @@ export type AdminProduct = {
   costUsd?: number | null;
   promoPct?: number;
   tags?: string[] | null;
+  barcodes?: string[] | null;
   priceOnRequest: boolean;
   stock: number;
   badge: string | null;

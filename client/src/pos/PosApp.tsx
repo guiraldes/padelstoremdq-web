@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Camera,
   Ban,
   Check,
   Minus,
@@ -13,9 +14,11 @@ import {
 } from "lucide-react";
 import { api, categories, money, usd, type AdminProduct, type ExchangeRate } from "../admin/api";
 import ThemeSwitch from "../admin/ThemeSwitch";
+import { beep, CameraScanner, findByCode, looksLikeCode, useScannerKeys } from "../admin/scanner";
+import { AssignCodeDialog, CountView, PriceCheckView } from "./ScanViews";
 
 type Session = "loading" | "out" | "in";
-type View = "vender" | "ventas";
+type View = "vender" | "precio" | "conteo" | "ventas";
 type Method = "efectivo" | "transferencia" | "debito" | "credito" | "mercadopago" | "dolares";
 
 const METHODS: { value: Method; label: string; discount: number }[] = [
@@ -92,6 +95,8 @@ export default function PosApp() {
   const [done, setDone] = useState<{ saleId: number; total: number; lines: Line[]; method: Method; phone: string } | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+  const [camera, setCamera] = useState(false);
 
   const notify = useCallback((text: string, error = false) => {
     setToast({ text, error });
@@ -139,7 +144,7 @@ export default function PosApp() {
       .filter((p) => !p.priceOnRequest || p.stock > 0)
       .filter((p) => category === "todas" || p.category === category)
       .filter((p) => {
-        const hay = `${p.name} ${p.brand} ${p.shortName}`.toLowerCase();
+        const hay = `${p.name} ${p.brand} ${p.shortName} ${(p.barcodes ?? []).join(" ")}`.toLowerCase();
         return terms.every((term) => hay.includes(term));
       })
       .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.name.localeCompare(b.name, "es"))
@@ -165,6 +170,32 @@ export default function PosApp() {
     });
     notify(`Agregado: ${product.shortName || product.name}`);
   };
+
+  /** Lectura de código en Vender: suma el producto o pide asignarlo. */
+  const scanToSale = (code: string) => {
+    const hit = findByCode(products, code);
+    if (hit) {
+      if (hit.priceOnRequest && !hit.price) {
+        beep(false);
+        notify(`${hit.shortName || hit.name} no tiene precio cargado`, true);
+        return true;
+      }
+      beep();
+      addProduct(hit);
+      return true;
+    }
+    if (looksLikeCode(code)) {
+      beep(false);
+      setUnknownCode(code);
+      return true;
+    }
+    return false;
+  };
+
+  const replaceProduct = (product: AdminProduct) =>
+    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+
+  useScannerKeys((code) => void scanToSale(code), session === "in" && view === "vender" && !unknownCode);
 
   const updateLine = (key: string, patch: Partial<Line>) =>
     setLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -485,6 +516,8 @@ export default function PosApp() {
               {(
                 [
                   ["vender", "Vender"],
+                  ["precio", "Precio"],
+                  ["conteo", "Conteo"],
                   ["ventas", "Ventas"],
                 ] as [View, string][]
               ).map(([value, label]) => (
@@ -506,22 +539,70 @@ export default function PosApp() {
         </div>
       </header>
 
-      {view === "ventas" ? (
+      {view === "precio" ? (
+        <PriceCheckView
+          products={products}
+          rate={rate}
+          notify={notify}
+          onAssigned={replaceProduct}
+          onSell={(product) => {
+            addProduct(product);
+            setView("vender");
+          }}
+        />
+      ) : view === "conteo" ? (
+        <CountView products={products} notify={notify} onAssigned={replaceProduct} onStockChanged={() => void loadProducts()} />
+      ) : view === "ventas" ? (
         <SalesView notify={notify} onChanged={() => void loadProducts()} />
       ) : (
         <div className="flex flex-1">
           <main className="min-w-0 flex-1 px-4 pb-28 pt-4 lg:pb-6">
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-paper/35" />
-              <input
-                ref={searchRef}
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar producto o marca…"
-                className="w-full py-3 pl-9 text-base"
-              />
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-paper/35" />
+                <input
+                  ref={searchRef}
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || !query.trim()) return;
+                    e.preventDefault();
+                    if (scanToSale(query.trim())) setQuery("");
+                    else if (results.length === 1) {
+                      addProduct(results[0]);
+                      setQuery("");
+                    }
+                  }}
+                  placeholder="Buscar producto o escanear código…"
+                  className="w-full py-3 pl-9 text-base"
+                />
+              </div>
+              <button type="button" className="btn btn-ghost px-3.5" onClick={() => setCamera(true)} aria-label="Escanear con cámara">
+                <Camera size={18} />
+              </button>
             </div>
+            {camera ? (
+              <CameraScanner
+                continuous
+                title="Escanear productos para la venta"
+                onClose={() => setCamera(false)}
+                onCode={(code) => void scanToSale(code)}
+              />
+            ) : null}
+            {unknownCode ? (
+              <AssignCodeDialog
+                code={unknownCode}
+                products={products}
+                notify={notify}
+                onClose={() => setUnknownCode(null)}
+                onAssigned={(product) => {
+                  setUnknownCode(null);
+                  replaceProduct(product);
+                  addProduct(product);
+                }}
+              />
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-1.5">
               {[{ slug: "todas", label: "Todas" }, ...categories].map((item) => (
                 <button
