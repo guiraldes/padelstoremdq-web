@@ -508,3 +508,29 @@ html[data-theme="light"] .brand-logo {
   filter: none;
   opacity: 0.9;
 }
+
+/* Decoración navideña (solo se usa mientras está activa la temporada) */
+.xmas-bulb {
+  width: 7px;
+  height: 10px;
+  border-radius: 50% 50% 45% 45%;
+  box-shadow: 0 0 6px 1px currentColor;
+  animation: xmas-twinkle 2.4s ease-in-out infinite;
+}
+.xmas-bulb::before {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  top: -3px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: #3b4a3f;
+}
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; filter: brightness(1.15); }
+  50% { opacity: 0.45; filter: brightness(0.7); box-shadow: 0 0 2px 0 currentColor; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-bulb { animation: none; }
+}

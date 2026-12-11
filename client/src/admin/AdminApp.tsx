@@ -5,6 +5,7 @@ import ProductEditor from "./ProductEditor";
 import ProductsPanel from "./ProductsPanel";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
+import SeasonPanel from "./SeasonPanel";
 import StockAlertsPanel from "./StockAlertsPanel";
 import ImportPanel from "./ImportPanel";
 import ThemeSwitch from "./ThemeSwitch";
@@ -181,6 +182,7 @@ export default function AdminApp() {
         {tab === "interesados" ? <StockAlertsPanel notify={notify} /> : null}
         {tab === "sitio" ? (
           <>
+            <SeasonPanel notify={notify} />
             <SitePanel notify={notify} />
             <ImportPanel notify={notify} onDone={loadProducts} />
           </>

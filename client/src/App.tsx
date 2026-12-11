@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from "react";
+import { Snowfall } from "./components/Christmas";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch, useLocation } from "wouter";
@@ -77,6 +78,7 @@ function App() {
               <Footer />
               <CartDrawer />
               <WhatsAppFab />
+              <Snowfall />
             </div>
           </CartProvider>
         </TooltipProvider>

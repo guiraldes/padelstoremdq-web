@@ -95,6 +95,42 @@ function parseTicker(value: unknown): TickerSettings {
   return { enabled: Boolean(obj.enabled) && items.length > 0, items };
 }
 
+/** Decoración de temporada (Navidad). Se muestra solo entre "from" y "until" (hora Argentina). */
+export const DEFAULT_SEASON = { enabled: true, theme: "navidad", from: "2026-12-11", until: "2027-01-07", snow: true, lights: true };
+type SeasonSettings = typeof DEFAULT_SEASON;
+const isoDay = (v: unknown, fallback: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : fallback);
+
+function parseSeason(value: unknown): SeasonSettings {
+  if (!value || typeof value !== "object") return DEFAULT_SEASON;
+  const o = value as Record<string, unknown>;
+  return {
+    enabled: Boolean(o.enabled),
+    theme: "navidad",
+    from: isoDay(o.from, DEFAULT_SEASON.from),
+    until: isoDay(o.until, DEFAULT_SEASON.until),
+    snow: o.snow === undefined ? true : Boolean(o.snow),
+    lights: o.lights === undefined ? true : Boolean(o.lights),
+  };
+}
+
+async function readSeason(): Promise<SeasonSettings> {
+  const db = await getDb();
+  if (!db) return DEFAULT_SEASON;
+  try {
+    const [row] = await db.select().from(siteSettings).where(eq(siteSettings.key, "season")).limit(1);
+    return row ? parseSeason(row.value) : DEFAULT_SEASON;
+  } catch {
+    return DEFAULT_SEASON;
+  }
+}
+
+/** ¿Está activa hoy? "until" incluye ese día completo. */
+function seasonActive(season: SeasonSettings) {
+  if (!season.enabled) return false;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  return today >= season.from && today <= season.until;
+}
+
 async function readTicker(): Promise<TickerSettings> {
   const db = await getDb();
   if (!db) return DEFAULT_TICKER;
@@ -912,11 +948,35 @@ export function createAdminRouter() {
 
   router.get("/public/settings", async (_req, res) => {
     res.set("Cache-Control", "public, max-age=60");
-    res.json({ ticker: await readTicker() });
+    const season = await readSeason();
+    res.json({
+      ticker: await readTicker(),
+      season: { active: seasonActive(season), theme: season.theme, snow: season.snow, lights: season.lights },
+    });
   });
 
   router.get("/admin/settings", requireAdmin, async (_req, res) => {
-    res.json({ ticker: await readTicker() });
+    const season = await readSeason();
+    res.json({ ticker: await readTicker(), season: { ...season, activeNow: seasonActive(season) } });
+  });
+
+  router.put("/admin/settings/season", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const season = parseSeason(req.body);
+    if (season.until < season.from) {
+      res.status(400).json({ error: "La fecha de fin es anterior a la de inicio" });
+      return;
+    }
+    try {
+      await db.insert(siteSettings).values({ key: "season", value: season }).onDuplicateKeyUpdate({ set: { value: season } });
+      res.json({ ok: true, season: { ...season, activeNow: seasonActive(season) } });
+    } catch {
+      res.status(500).json({ error: "No se pudo guardar" });
+    }
   });
 
   router.put("/admin/settings/ticker", requireAdmin, async (req, res) => {

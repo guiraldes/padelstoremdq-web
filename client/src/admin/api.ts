@@ -116,3 +116,4 @@ export const percent = (value: number) =>
   `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(value * 100)}%`;
 
 export type TickerSettings = { enabled: boolean; items: string[] };
+export type SeasonSettings = { enabled: boolean; theme: string; from: string; until: string; snow: boolean; lights: boolean; activeNow?: boolean };

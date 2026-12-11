@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { getPublicSettings } from "@/lib/publicSettings";
+import { Garland, SantaHat, useSeason } from "./Christmas";
 import { Link, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
 import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
@@ -25,13 +27,10 @@ function useTicker() {
   const [items, setItems] = useState<string[]>([]);
   useEffect(() => {
     let alive = true;
-    fetch("/api/public/settings")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { ticker?: { enabled?: boolean; items?: string[] } } | null) => {
-        if (!alive || !data?.ticker?.enabled) return;
-        setItems((data.ticker.items ?? []).filter(Boolean));
-      })
-      .catch(() => undefined);
+    void getPublicSettings().then((data) => {
+      if (!alive || !data?.ticker?.enabled) return;
+      setItems((data.ticker.items ?? []).filter(Boolean));
+    });
     return () => {
       alive = false;
     };
@@ -70,6 +69,7 @@ export default function Header() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const ticker = useTicker();
+  const season = useSeason();
   const products = useProducts();
   /** Submenú abierto en el menú del celular (por ejemplo, Zapatillas). */
   const [subMenu, setSubMenu] = useState<CategorySlug | null>(null);
@@ -143,10 +143,11 @@ export default function Header() {
             : "border-transparent bg-ink/70 backdrop-blur-md"
         }`}
       >
+        <Garland active={season.active && season.lights} />
         <div className="container flex h-[74px] items-center justify-between gap-4 sm:gap-6">
           <Link
             href="/"
-            className="group flex shrink-0 items-center py-1"
+            className="group relative flex shrink-0 items-center py-1"
             aria-label="Padel Store MDQ — Performance Series, inicio"
           >
             <img
@@ -162,6 +163,7 @@ export default function Header() {
                   : "drop-shadow-[0_2px_5px_rgba(12,12,15,0.28)] drop-shadow-[0_1px_1.5px_rgba(12,12,15,0.22)]"
               }`}
             />
+            <SantaHat active={season.active} />
           </Link>
 
           <nav className="hidden items-center gap-4 xl:flex" aria-label="Categorías">
