@@ -4,6 +4,7 @@ import mysql from "mysql2/promise";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { productImages, products } from "../drizzle/schema";
 import { getDb } from "./db";
+import { insertProductImage } from "./imageStore";
 import { calculateArsFromUsd, formatUsdDecimal, getOfficialUsdRate } from "./bcra";
 import { sizeGuideFor } from "./sizeGuides";
 import { describeShoe } from "./shoeCopy";
@@ -364,7 +365,8 @@ async function runImport(feedUrl: string, category: string, tags: string[], useF
           continue;
         }
       }
-      await db.insert(productImages).values({ productId, sortOrder, ...row });
+      if (row.data) await insertProductImage(db, { productId, sortOrder, mime: row.mime, data: row.data });
+      else await db.insert(productImages).values({ productId, sortOrder, ...row });
     }
   }
   status.message = `Listo: ${status.created} productos nuevos${status.skipped ? `, ${status.skipped} ya estaban cargados` : ""}.`;
@@ -873,7 +875,7 @@ async function saveTnImages(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, 
       if (!response.ok || !IMAGE_TYPES.has(mime)) continue;
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length > MAX_IMAGE_BYTES) continue;
-      await db.insert(productImages).values({ productId, sortOrder, mime, data: buffer.toString("base64"), sourceUrl: null });
+      await insertProductImage(db, { productId, sortOrder, mime, data: buffer.toString("base64") });
       saved++;
     } catch {
       /* foto salteada */

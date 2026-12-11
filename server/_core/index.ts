@@ -11,6 +11,8 @@ import { importFromEnv } from "../shopifyImport";
 import { importBackupIfEmpty } from "../importBackup";
 import { ensureSchema } from "../migrations";
 import { downloadExternalImages } from "../downloadImages";
+import { ensureImageFilesTable } from "../imageStore";
+import { migrateImagesToBucket } from "../migrateImagesToBucket";
 import { serveStatic, setupVite } from "./vite";
 
 // Un error suelto en una consulta no debe tirar abajo toda la tienda.
@@ -21,6 +23,7 @@ process.on("unhandledRejection", (error) => {
 async function startServer() {
   await importBackupIfEmpty().catch(error => console.error("[backup] Falló la importación:", error));
   await ensureSchema().catch(error => console.error("[esquema] No se pudo actualizar:", error));
+  await ensureImageFilesTable().catch(error => console.error("[esquema] product_image_files:", error));
 
   const app = express();
   const server = createServer(app);
@@ -51,6 +54,9 @@ async function startServer() {
     void downloadExternalImages().catch(error => console.error("[fotos] Error:", error));
     void importFromEnv();
     void siteImagesFromEnv();
+    if (process.env.MIGRATE_IMAGES_TO_BUCKET === "1") {
+      void migrateImagesToBucket()?.catch(error => console.error("[fotos→bucket] Error:", error));
+    }
   });
 }
 

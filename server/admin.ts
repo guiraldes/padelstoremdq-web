@@ -3,6 +3,16 @@ import { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { getDb } from "./db";
 import {
+  bucketEnabled,
+  deleteStoredFiles,
+  imageIdsOfProducts,
+  insertProductImage,
+  recordFile,
+  signedUrl,
+  storedKey,
+  uploadProductImage,
+} from "./imageStore";
+import {
   productImages,
   products,
   siteSettings,
@@ -629,7 +639,22 @@ export function createAdminRouter() {
       res.status(503).end();
       return;
     }
-    const [image] = await db.select().from(productImages).where(eq(productImages.id, id)).limit(1);
+    // Primero el almacenamiento de archivos: redirige a un enlace firmado del bucket.
+    const key = await storedKey(db, id);
+    if (key) {
+      try {
+        const url = await signedUrl(key);
+        res.set("Cache-Control", "public, max-age=86400").redirect(302, url);
+        return;
+      } catch (error) {
+        console.error("[fotos] No se pudo firmar el enlace", id, (error as Error).message);
+      }
+    }
+    const [image] = await db
+      .select({ id: productImages.id, mime: productImages.mime, sourceUrl: productImages.sourceUrl })
+      .from(productImages)
+      .where(eq(productImages.id, id))
+      .limit(1);
     if (!image) {
       res.status(404).end();
       return;
@@ -647,11 +672,16 @@ export function createAdminRouter() {
       }
       return;
     }
-    if (!image.data) {
+    const [withData] = await db
+      .select({ data: productImages.data })
+      .from(productImages)
+      .where(eq(productImages.id, id))
+      .limit(1);
+    if (!withData?.data) {
       res.status(404).end();
       return;
     }
-    const buffer = Buffer.from(image.data, "base64");
+    const buffer = Buffer.from(withData.data, "base64");
     res
       .set("Content-Type", image.mime)
       .set("Cache-Control", "public, max-age=31536000, immutable")
@@ -747,7 +777,7 @@ export function createAdminRouter() {
       const productId = Number(result.insertId);
       const image = parseBase64Image(req.body?.image);
       if (image) {
-        await db.insert(productImages).values({ productId, mime: image.mime, data: image.data, sourceUrl: null });
+        await insertProductImage(db, { productId, mime: image.mime, data: image.data });
       }
       res.json({ ok: true, id: productId, slug: data.slug });
     } catch (error) {
@@ -817,6 +847,7 @@ export function createAdminRouter() {
           updated++;
         }
       } else if (action === "delete") {
+        await deleteStoredFiles(db, await imageIdsOfProducts(db, ids));
         for (const id of ids) {
           await db.delete(productImages).where(eq(productImages.productId, id));
           await db.delete(products).where(eq(products.id, id));
@@ -861,13 +892,18 @@ export function createAdminRouter() {
           .from(productImages)
           .where(and(eq(productImages.productId, id), eq(productImages.sortOrder, 0)))
           .limit(1);
-        if (existing) {
+        if (existing && bucketEnabled()) {
+          // La portada nueva va al almacenamiento; la fila vieja se reemplaza por una nueva en el mismo lugar.
+          await insertProductImage(db, { productId: id, mime: image.mime, data: image.data, sortOrder: 0 });
+          await deleteStoredFiles(db, [existing.id]);
+          await db.delete(productImages).where(eq(productImages.id, existing.id));
+        } else if (existing) {
           await db
             .update(productImages)
             .set({ mime: image.mime, data: image.data, sourceUrl: null })
             .where(eq(productImages.id, existing.id));
         } else {
-          await db.insert(productImages).values({ productId: id, mime: image.mime, data: image.data, sourceUrl: null });
+          await insertProductImage(db, { productId: id, mime: image.mime, data: image.data });
         }
       }
       res.json({ ok: true, slug: data.slug });
@@ -887,6 +923,7 @@ export function createAdminRouter() {
     }
     const id = Number(req.params.id);
     try {
+      await deleteStoredFiles(db, await imageIdsOfProducts(db, [id]));
       await db.delete(productImages).where(eq(productImages.productId, id));
       await db.delete(products).where(eq(products.id, id));
       res.json({ ok: true });
@@ -908,6 +945,16 @@ export function createAdminRouter() {
       res.status(400).json({ error: "Imagen inválida (usá JPG, PNG o WebP de hasta 6 MB)" });
       return;
     }
+    // Con almacenamiento de archivos, la foto se sube antes y en la base queda solo la referencia.
+    let file: Awaited<ReturnType<typeof uploadProductImage>> | null = null;
+    if (bucketEnabled()) {
+      try {
+        file = await uploadProductImage(id, Buffer.from(image.data, "base64"), image.mime);
+      } catch (error) {
+        console.error("[fotos] No se pudo subir al almacenamiento, queda en la base:", (error as Error).message);
+      }
+    }
+    let insertedId = 0;
     const result = await db.transaction(async (tx) => {
       const [product] = await tx
         .select({ id: products.id })
@@ -920,15 +967,19 @@ export function createAdminRouter() {
         .from(productImages)
         .where(eq(productImages.productId, id));
       if (Number(total) >= 10) return "full";
-      await tx.insert(productImages).values({
+      const [inserted] = await tx.insert(productImages).values({
         productId: id,
-        mime: image.mime,
-        data: image.data,
+        mime: file ? file.mime : image.mime,
+        data: file ? "" : image.data,
         sourceUrl: null,
         sortOrder: Number(total),
       });
+      insertedId = Number(inserted.insertId);
       return "added";
     });
+    if (result === "added" && file) {
+      await recordFile(db, insertedId, file.key, file.mime, file.bytes, file.originalBytes);
+    }
     if (result === "missing") {
       res.status(404).json({ error: "Producto no encontrado" });
       return;
@@ -946,6 +997,7 @@ export function createAdminRouter() {
       res.status(503).json({ error: "Base de datos no disponible" });
       return;
     }
+    await deleteStoredFiles(db, [Number(req.params.id)]);
     await db.delete(productImages).where(eq(productImages.id, Number(req.params.id)));
     res.json({ ok: true });
   });
