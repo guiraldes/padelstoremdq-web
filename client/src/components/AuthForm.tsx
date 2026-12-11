@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useAccount } from "@/context/AccountContext";
+import { forwardRef, useImperativeHandle, useState } from "react";
+import { useAccount, type Customer } from "@/context/AccountContext";
 import { whatsappLink } from "@/data/products";
 
 const input =
@@ -8,15 +8,24 @@ const input =
 /**
  * Ingreso y alta de cuenta. Se usa en /cuenta y dentro del carrito al finalizar.
  */
-export default function AuthForm({
-  initialMode = "login",
-  compact = false,
-  onDone,
-}: {
+export type AuthFormHandle = {
+  /** Envía el formulario. Devuelve el cliente si salió bien, o null si hubo un error (que se muestra en el form). */
+  submit: () => Promise<Customer | null>;
+};
+
+type AuthFormProps = {
   initialMode?: "login" | "register";
   compact?: boolean;
-  onDone?: () => void;
-}) {
+  /** Oculta el botón propio (en el carrito lo reemplaza el botón de finalizar). */
+  hideSubmit?: boolean;
+  onModeChange?: (mode: "login" | "register") => void;
+  onDone?: (customer: Customer) => void;
+};
+
+const AuthForm = forwardRef<AuthFormHandle, AuthFormProps>(function AuthForm(
+  { initialMode = "login", compact = false, hideSubmit = false, onModeChange, onDone },
+  ref,
+) {
   const { login, register } = useAccount();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
@@ -29,20 +38,43 @@ export default function AuthForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const run = async (): Promise<Customer | null> => {
     setError("");
+    // Avisos antes de enviar, para que quede claro qué falta.
+    if (mode === "register") {
+      if (!firstName.trim() || !lastName.trim()) return fail("Completá nombre y apellido.");
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length < 8 || digits.length > 15) return fail("Revisá el teléfono, con código de área (por ejemplo 223 555 1234).");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return fail("Revisá el email.");
+    if (mode === "register" && password.length < 8) return fail("La contraseña tiene que tener al menos 8 caracteres.");
+    if (mode === "login" && !password) return fail("Escribí tu contraseña.");
     setBusy(true);
     try {
-      if (mode === "login") await login(email.trim(), password);
-      else await register({ firstName, lastName, email: email.trim(), phone, password, marketingOptIn: optIn, website });
+      const customer =
+        mode === "login"
+          ? await login(email.trim(), password)
+          : await register({ firstName, lastName, email: email.trim(), phone, password, marketingOptIn: optIn, website });
       setPassword("");
-      onDone?.();
+      onDone?.(customer);
+      return customer;
     } catch (err) {
-      setError((err as Error).message);
+      return fail((err as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const fail = (message: string) => {
+    setError(message);
+    return null;
+  };
+
+  useImperativeHandle(ref, () => ({ submit: run }));
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void run();
   };
 
   return (
@@ -60,6 +92,7 @@ export default function AuthForm({
             onClick={() => {
               setMode(value);
               setError("");
+              onModeChange?.(value);
             }}
             className={`px-3 py-2.5 text-[11px] uppercase tracking-[0.12em] transition-colors ${
               mode === value ? "bg-gold/10 text-gold" : "text-ivory/55 hover:text-ivory"
@@ -98,14 +131,30 @@ export default function AuthForm({
         </label>
       ) : null}
 
-      {/* Campo trampa para bots: las personas no lo ven. */}
-      <input tabIndex={-1} aria-hidden="true" autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" name="website" />
+      {/* Campo trampa para bots: las personas no lo ven. Nombre raro para que el autocompletado del navegador no lo llene. */}
+      <input
+        tabIndex={-1}
+        aria-hidden="true"
+        autoComplete="off"
+        data-1p-ignore="true"
+        data-lpignore="true"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+        className="absolute -left-[9999px] h-0 w-0 opacity-0"
+        name="psm_hp_check"
+      />
 
-      {error ? <p className="text-xs text-gold-light">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+          {error}
+        </p>
+      ) : null}
 
-      <button type="submit" disabled={busy} className="gold-button flex w-full items-center justify-center px-6 py-3 text-xs disabled:opacity-60">
-        {busy ? "Un momento…" : mode === "login" ? "Ingresar" : "Crear mi cuenta"}
-      </button>
+      {hideSubmit ? null : (
+        <button type="submit" disabled={busy} className="gold-button flex w-full items-center justify-center px-6 py-3 text-xs disabled:opacity-60">
+          {busy ? "Un momento…" : mode === "login" ? "Ingresar" : "Crear mi cuenta"}
+        </button>
+      )}
 
       {mode === "login" ? (
         <p className="text-center text-[11px] text-ivory/45">
@@ -122,4 +171,6 @@ export default function AuthForm({
       ) : null}
     </form>
   );
-}
+});
+
+export default AuthForm;

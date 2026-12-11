@@ -240,7 +240,8 @@ export function createCustomersRouter() {
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (clean(body.website, 50)) {
-      res.json({ ok: true }); // trampa para bots
+      // Trampa para bots. Si alguna vez la llena el autocompletado de una persona, que vea un aviso.
+      res.status(400).json({ error: "No pudimos crear la cuenta. Recargá la página y probá de nuevo." });
       return;
     }
     const profile = readProfile(body);

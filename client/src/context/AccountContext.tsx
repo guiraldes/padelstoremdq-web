@@ -103,6 +103,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
+    if (!data.customer) throw new Error("No pudimos ingresar. Probá de nuevo.");
     setCustomer(data.customer);
     return data.customer;
   }, []);
@@ -112,6 +113,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify(input),
     });
+    if (!data.customer) throw new Error("No se pudo crear la cuenta. Probá de nuevo.");
     setCustomer(data.customer);
     return data.customer;
   }, []);

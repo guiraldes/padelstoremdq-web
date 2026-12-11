@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X, Truck, Store, UserRound } from "lucide-react";
 import {
@@ -10,8 +10,8 @@ import {
   displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
-import { accountApi, useAccount } from "@/context/AccountContext";
-import AuthForm from "@/components/AuthForm";
+import { accountApi, useAccount, type Customer } from "@/context/AccountContext";
+import AuthForm, { type AuthFormHandle } from "@/components/AuthForm";
 
 const field =
   "w-full border border-ivory/15 bg-transparent px-3 py-2.5 text-sm text-ivory outline-none placeholder:text-ivory/30 focus:border-gold";
@@ -32,6 +32,8 @@ export default function CartDrawer() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ number: number | null; url: string; linked: boolean } | null>(null);
+  const authRef = useRef<AuthFormHandle>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register">("register");
 
   // Al ingresar con la cuenta se completan los datos guardados.
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function CartDrawer() {
     };
   }, [isOpen, closeCart]);
 
-  const buildMessage = (orderNumber: number | null, buyerName: string, buyerPhone: string) => {
+  const buildMessage = (orderNumber: number | null, buyerName: string, buyerPhone: string, withAccount = usingAccount) => {
     const lines = entries
       .map((entry) => {
         const variantParts = [
@@ -94,15 +96,34 @@ export default function CartDrawer() {
       "",
       `Nombre: ${buyerName}`,
       `Teléfono: ${buyerPhone}`,
-      ...(usingAccount ? ["Compra con cuenta registrada en la web."] : []),
+      ...(withAccount ? ["Compra con cuenta registrada en la web."] : []),
     ].join("\n");
   };
 
-  const checkout = async () => {
+  // Con cuenta pero sin sesión todavía: el botón de abajo crea la cuenta (o ingresa) y sigue con el pedido.
+  const needsAuth = mode === "cuenta" && !customer;
+
+  const finish = async () => {
     if (!entries.length || busy) return;
-    const buyerName = usingAccount && customer ? `${customer.firstName} ${customer.lastName}` : name.trim();
-    const buyerPhone = usingAccount && customer ? customer.phone : phone.trim();
-    if (!usingAccount) {
+    if (!needsAuth) {
+      await checkout();
+      return;
+    }
+    setError("");
+    setBusy(true);
+    const created = await authRef.current?.submit();
+    setBusy(false);
+    // Si falta algún dato, el aviso aparece en el formulario y no se abre nada.
+    if (created) await checkout(created);
+  };
+
+  const checkout = async (accountOverride?: Customer) => {
+    if (!entries.length) return;
+    const buyer = accountOverride ?? (usingAccount ? customer : null);
+    const withAccount = Boolean(buyer);
+    const buyerName = buyer ? `${buyer.firstName} ${buyer.lastName}` : name.trim();
+    const buyerPhone = buyer ? buyer.phone : phone.trim();
+    if (!withAccount) {
       if (!name.trim() || phone.replace(/\D/g, "").length < 6) {
         setError("Completá tu nombre y un teléfono para que podamos coordinar el pedido.");
         return;
@@ -110,19 +131,19 @@ export default function CartDrawer() {
     }
     setError("");
     setBusy(true);
-    // Se abre la pestaña ya, con el click, para que el navegador no la bloquee.
+    // Se abre la pestaña ya, para que el navegador no la bloquee.
     const win = window.open("", "_blank");
     const [firstName, ...rest] = buyerName.split(" ");
     try {
       const order = await accountApi<{ number: number; linked: boolean }>("/public/orders", {
         method: "POST",
         body: JSON.stringify({
-          guest: !usingAccount,
+          guest: !withAccount,
           items: entries.map((e) => ({ slug: e.slug, qty: e.qty, size: e.size, color: e.color })),
-          firstName: usingAccount ? undefined : firstName,
-          lastName: usingAccount ? undefined : rest.join(" "),
-          phone: usingAccount ? undefined : buyerPhone,
-          email: usingAccount ? undefined : email.trim(),
+          firstName: withAccount ? undefined : firstName,
+          lastName: withAccount ? undefined : rest.join(" "),
+          phone: withAccount ? undefined : buyerPhone,
+          email: withAccount ? undefined : email.trim(),
           delivery,
           address,
           city,
@@ -130,7 +151,7 @@ export default function CartDrawer() {
           currencyView: isUsdDisplay() ? "USD" : "ARS",
         }),
       });
-      const url = whatsappLink(buildMessage(order.number, buyerName, buyerPhone));
+      const url = whatsappLink(buildMessage(order.number, buyerName, buyerPhone, withAccount));
       if (win) win.location.href = url;
       clear();
       setDone({ number: order.number, url, linked: order.linked });
@@ -417,7 +438,7 @@ export default function CartDrawer() {
                       </div>
                     ) : mode === "cuenta" ? (
                       <div className="mt-3">
-                        <AuthForm compact initialMode="register" />
+                        <AuthForm ref={authRef} compact hideSubmit initialMode="register" onModeChange={setAuthMode} />
                         <button type="button" onClick={() => setMode("invitado")} className="mt-3 w-full text-center text-[11px] uppercase tracking-[0.12em] text-ivory/45 hover:text-gold">
                           Prefiero comprar como invitado
                         </button>
@@ -433,7 +454,7 @@ export default function CartDrawer() {
                       </div>
                     )}
 
-                    {usingAccount || mode === "invitado" ? (
+                    {usingAccount || mode === "invitado" || needsAuth ? (
                       <div className="mt-3 space-y-3">
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -486,15 +507,23 @@ export default function CartDrawer() {
                 <footer className="border-t border-ivory/10 px-6 py-5">
                   <button
                     type="button"
-                    onClick={() => void checkout()}
-                    disabled={busy || (!usingAccount && mode !== "invitado")}
+                    onClick={() => void finish()}
+                    disabled={busy || (!usingAccount && mode === null)}
                     className="gold-button flex w-full items-center justify-center gap-2 px-6 py-4 text-xs disabled:opacity-50"
                   >
-                    {busy ? "Guardando pedido…" : "Finalizar por WhatsApp"}
+                    {busy
+                      ? "Un momento…"
+                      : needsAuth
+                        ? authMode === "register"
+                          ? "Crear cuenta y finalizar"
+                          : "Ingresar y finalizar"
+                        : "Finalizar por WhatsApp"}
                   </button>
                   <p className="mt-3 text-center text-[10px] leading-relaxed text-ivory/35">
-                    {!usingAccount && mode !== "invitado"
+                    {!usingAccount && mode === null
                       ? "Elegí si comprás con tu cuenta o como invitado."
+                      : needsAuth
+                        ? "Creamos tu cuenta, guardamos el pedido y se abre WhatsApp con todo armado. No se cobra nada en este paso."
                       : "Guardamos el pedido y se abre WhatsApp con todo armado. No se cobra nada en este paso."}
                     <br />
                     Transferencia bancaria o coordinamos el medio de pago.
