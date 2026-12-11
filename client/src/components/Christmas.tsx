@@ -354,17 +354,17 @@ function Ornament({ kind, thread, className = "", delay = "0s", duration = "4.2s
         ) : null}
       </defs>
       {/* hilo dorado */}
-      <line x1="20" y1="0" x2="20" y2={thread + 4} stroke={`url(#${id}-g)`} strokeWidth=".9" />
+      <line x1="20" y1="0" x2="20" y2={thread + 4} stroke="var(--xmas-g3)" strokeOpacity=".9" strokeWidth=".9" />
       {kind === "star" ? (
         <g className="xmas-star-glow">
-          <circle cx="20" cy={cy - 2} r="3" fill="none" stroke={`url(#${id}-g)`} strokeWidth="1" transform={`translate(0 ${-17})`} />
+          <circle cx="20" cy={cy - 2} r="3" fill="none" stroke="var(--xmas-g3)" strokeWidth="1" transform={`translate(0 ${-17})`} />
           <FacetedStar cx={20} cy={cy - 2} outer={16} inner={6.6} light="var(--xmas-g2)" dark="var(--xmas-g4)" />
           <circle cx="20" cy={cy - 2} r="1.6" fill="var(--xmas-g1)" />
         </g>
       ) : (
         <>
           {/* argolla y tapa */}
-          <circle cx="20" cy={thread + 5.5} r="2" fill="none" stroke={`url(#${id}-g)`} strokeWidth="1" />
+          <circle cx="20" cy={thread + 5.5} r="2" fill="none" stroke="var(--xmas-g3)" strokeWidth="1" />
           <rect x="15" y={thread + 7} width="10" height="6" rx="1" fill={`url(#${id}-g)`} />
           <path d={`M16.5 ${thread + 7.5} V${thread + 12.5} M19 ${thread + 7.5} V${thread + 12.5} M21.5 ${thread + 7.5} V${thread + 12.5} M24 ${thread + 7.5} V${thread + 12.5}`} stroke="var(--xmas-g4)" strokeOpacity=".55" strokeWidth=".6" />
           {/* esfera */}
@@ -393,10 +393,10 @@ export function Mistletoe({ active }: { active: boolean }) {
   if (!active) return null;
   return (
     <div aria-hidden="true" className="pointer-events-none">
-      <Ornament kind="padel" thread={26} className="right-[6%] w-8 sm:w-9" />
-      <Ornament kind="ruby" thread={12} className="left-[38%] hidden w-7 md:block" delay="-1.4s" duration="4.8s" />
-      <Ornament kind="star" thread={34} className="right-[30%] hidden w-7 lg:block" delay="-2.3s" duration="5.4s" />
-      <Ornament kind="emerald" thread={4} className="right-[19%] hidden w-6 xl:block" delay="-0.7s" duration="3.9s" />
+      <Ornament kind="padel" thread={30} className="right-[6%] w-9 sm:w-11" />
+      <Ornament kind="ruby" thread={14} className="left-[38%] hidden w-10 md:block" delay="-1.4s" duration="4.8s" />
+      <Ornament kind="star" thread={38} className="right-[30%] hidden w-10 lg:block" delay="-2.3s" duration="5.4s" />
+      <Ornament kind="emerald" thread={6} className="right-[19%] hidden w-8 xl:block" delay="-0.7s" duration="3.9s" />
     </div>
   );
 }
@@ -435,7 +435,7 @@ export function SantaSleigh() {
   if (!season.active || !season.santa || prefersReducedMotion()) return null;
   const gold = `url(#${id}-g)`;
   return (
-    <div aria-hidden="true" className="xmas-sleigh pointer-events-none fixed left-0 top-[118px] z-[46] w-52 sm:w-72">
+    <div aria-hidden="true" className="xmas-sleigh pointer-events-none fixed left-0 top-[150px] z-[46] w-52 sm:w-72">
       <svg viewBox="-2 -12 302 106" className="h-auto w-full drop-shadow-[0_0_10px_rgba(217,178,94,0.35)]">
         <defs>
           <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1="0" y1="-10" x2="300" y2="90">
@@ -541,7 +541,7 @@ export function ChristmasTree() {
   if (!season.active || !season.tree || hidden) return null;
   const gold = `url(#${id}-g)`;
   return (
-    <div className="group fixed bottom-4 left-4 z-40 hidden w-36 lg:block">
+    <div className="group fixed bottom-4 left-4 z-40 hidden w-32 lg:block">
       <button
         type="button"
         onClick={() => {

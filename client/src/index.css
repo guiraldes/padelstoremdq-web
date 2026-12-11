@@ -570,12 +570,12 @@ html[data-theme="light"] .xmas-floor { opacity: 0.1; }
 
 .xmas-sleigh { transform: translateX(-320px); animation: xmas-sleigh 46s linear infinite; animation-delay: 5s; }
 @keyframes xmas-sleigh {
-  0% { transform: translate(-320px, 34px) rotate(-4deg); }
-  7% { transform: translate(22vw, -4px) rotate(-1deg); }
-  14% { transform: translate(50vw, 6px) rotate(1deg); }
-  21% { transform: translate(78vw, -10px) rotate(-2deg); }
-  27% { transform: translate(calc(100vw + 60px), -34px) rotate(-5deg); }
-  100% { transform: translate(calc(100vw + 60px), -34px) rotate(-5deg); }
+  0% { transform: translate(-320px, 26px) rotate(-4deg); }
+  7% { transform: translate(22vw, -2px) rotate(-1deg); }
+  14% { transform: translate(50vw, 8px) rotate(1deg); }
+  21% { transform: translate(78vw, -6px) rotate(-2deg); }
+  27% { transform: translate(calc(100vw + 60px), -24px) rotate(-5deg); }
+  100% { transform: translate(calc(100vw + 60px), -24px) rotate(-5deg); }
 }
 
 .group:hover .xmas-bow { animation: xmas-wiggle .6s ease-in-out; }
