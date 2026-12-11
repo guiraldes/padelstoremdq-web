@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { getPublicSettings } from "@/lib/publicSettings";
 import { Garland, Mistletoe, SantaHat, useSeason } from "./Christmas";
 import { Link, useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle, UserRound } from "lucide-react";
+import { useAccount } from "@/context/AccountContext";
 import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 import { useCart } from "@/context/CartContext";
@@ -66,6 +67,7 @@ export default function Header() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { count, openCart } = useCart();
+  const { customer } = useAccount();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const ticker = useTicker();
@@ -213,6 +215,16 @@ export default function Header() {
             >
               <MessageCircle className="h-[18px] w-[18px]" />
             </a>
+
+            <Link
+              href="/cuenta"
+              aria-label={customer ? `Mi cuenta (${customer.firstName})` : "Ingresar o crear cuenta"}
+              title={customer ? `Mi cuenta (${customer.firstName})` : "Ingresar o crear cuenta"}
+              className="relative flex h-10 w-10 items-center justify-center text-ivory/80 transition-colors hover:text-gold"
+            >
+              <UserRound className="h-[18px] w-[18px]" />
+              {customer ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-gold" /> : null}
+            </Link>
 
             <button
               type="button"

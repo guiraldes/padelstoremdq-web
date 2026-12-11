@@ -6,6 +6,7 @@ import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { CartProvider } from "./context/CartContext";
+import { AccountProvider } from "./context/AccountContext";
 import { CurrencyProvider } from "./context/CurrencyContext";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
@@ -21,6 +22,7 @@ const About = lazy(() => import("./pages/About"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Brands = lazy(() => import("./pages/Brands"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const Account = lazy(() => import("./pages/Account"));
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -54,6 +56,7 @@ function Router() {
         <Route path="/asesor" component={Advisor} />
         <Route path="/nosotros" component={About} />
         <Route path="/contacto" component={Contact} />
+        <Route path="/cuenta" component={Account} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>
@@ -67,6 +70,7 @@ function App() {
       <ThemeProvider defaultTheme="dark" switchable>
         <CurrencyProvider>
         <TooltipProvider>
+          <AccountProvider>
           <CartProvider>
             <Toaster />
             <ScrollToTop />
@@ -83,6 +87,7 @@ function App() {
               <ChristmasTree />
             </div>
           </CartProvider>
+          </AccountProvider>
         </TooltipProvider>
         </CurrencyProvider>
       </ThemeProvider>

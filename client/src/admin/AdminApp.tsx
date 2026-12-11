@@ -7,10 +7,12 @@ import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
 import SeasonPanel from "./SeasonPanel";
 import StockAlertsPanel from "./StockAlertsPanel";
+import CustomersPanel from "./CustomersPanel";
+import WebOrdersPanel from "./WebOrdersPanel";
 import ImportPanel from "./ImportPanel";
 import ThemeSwitch from "./ThemeSwitch";
 
-type Tab = "productos" | "informes" | "interesados" | "sitio";
+type Tab = "productos" | "pedidos" | "clientes" | "informes" | "interesados" | "sitio";
 
 type Session = "loading" | "out" | "in";
 
@@ -158,6 +160,8 @@ export default function AdminApp() {
           {(
             [
               ["productos", "Productos"],
+              ["pedidos", "Pedidos web"],
+              ["clientes", "Clientes"],
               ["informes", "Informes"],
               ["interesados", "Interesados"],
               ["sitio", "Sitio"],
@@ -180,6 +184,8 @@ export default function AdminApp() {
       <main className="mx-auto max-w-[1500px] px-5 pt-8">
         {tab === "informes" ? <ReportsPanel products={products} /> : null}
         {tab === "interesados" ? <StockAlertsPanel notify={notify} /> : null}
+        {tab === "pedidos" ? <WebOrdersPanel notify={notify} /> : null}
+        {tab === "clientes" ? <CustomersPanel notify={notify} /> : null}
         {tab === "sitio" ? (
           <>
             <SeasonPanel notify={notify} />

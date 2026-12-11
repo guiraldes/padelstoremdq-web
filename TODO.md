@@ -33,3 +33,10 @@
 ## Indumentaria X-Trust, variantes de color y guía de talles
 - [x] **Remera DryFit Buenos Aires Dama (marca X-Trust) en categoría Indumentaria (446 productos activos en total, 0 eliminados).** Unificada en una sola publicación con los **10 colores** oficiales (`Blanco`, `Negro`, `Azul Francia`, `Azul Marino`, `Verde Agua`, `Lila`, `Púrpura`, `Rosa Antiguo`, `Rosa`, `Rosa Dior`), imágenes WebP con fondo removido en modo carrusel interactivo (`product_images`), precio oficial `$25.500` de `https://www.x-trust.com.ar/` dolarizado al BCRA (`US$ 15,7602` al `$1.618`) con actualización automática, descripción oficial completa y stock inicial `0` editable desde `/admin`.
 - [x] **Selector de color sincronizado con la imagen principal, selector de talle (`S`–`XXL`) con guía de talles de página 4 y validación obligatoria en carrito.** Al elegir un color el carrusel salta y muestra la foto y etiqueta del modelo/color seleccionado; incluye diagrama técnico `(a)(b)(c)` y tabla exacta de medidas en cm; impide agregar al bolso sin elegir antes talle y color; el carrito y el mensaje de WhatsApp registran color, talle y foto correspondiente.
+
+## Cuentas de clientes y pedidos web
+- [x] **Registro e ingreso de clientes** (email + contraseña con scrypt, sesión en cookie HttpOnly guardada como hash). Página `/cuenta` con Mis pedidos (estado y código de seguimiento) y Mis datos (dirección, promociones, cambio de contraseña).
+- [x] **Carrito: comprar con cuenta o como invitado.** Al finalizar, el pedido queda guardado (`web_orders`) con precios del servidor y después se abre WhatsApp con el número de pedido.
+- [x] **Casilla de promociones sin marcar por defecto**; se guarda la fecha en que el cliente aceptó.
+- [x] **Admin: pestañas Pedidos web y Clientes.** Estado y código de seguimiento por pedido, nota interna, clientes con lo que compró cada uno, filtro de quienes aceptan promociones, planilla Excel y contraseña temporal para "me olvidé la contraseña".
+- [ ] Recuperar contraseña por email automático (requiere configurar un servicio de envío de correos).

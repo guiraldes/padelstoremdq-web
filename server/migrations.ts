@@ -63,6 +63,18 @@ export async function ensureSchema() {
     await conn.query(
       "CREATE TABLE IF NOT EXISTS `stock_count_items` (`id` int NOT NULL AUTO_INCREMENT, `countId` int NOT NULL, `productId` int NOT NULL, `counted` int NOT NULL DEFAULT 0, `expected` int DEFAULT NULL, `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (`id`), UNIQUE KEY `stock_count_item` (`countId`,`productId`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `customers` (`id` int NOT NULL AUTO_INCREMENT, `firstName` varchar(80) NOT NULL, `lastName` varchar(80) NOT NULL, `email` varchar(160) NOT NULL, `phone` varchar(40) NOT NULL, `passwordHash` varchar(255) NOT NULL, `address` varchar(200) DEFAULT NULL, `city` varchar(80) DEFAULT NULL, `province` varchar(80) DEFAULT NULL, `postalCode` varchar(12) DEFAULT NULL, `marketingOptIn` tinyint(1) NOT NULL DEFAULT 0, `marketingOptInAt` timestamp NULL DEFAULT NULL, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, `lastLoginAt` timestamp NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `customers_email` (`email`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `customer_sessions` (`id` int NOT NULL AUTO_INCREMENT, `customerId` int NOT NULL, `tokenHash` varchar(64) NOT NULL, `expiresAt` timestamp NOT NULL, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), UNIQUE KEY `customer_sessions_token` (`tokenHash`), KEY `customer_sessions_customer` (`customerId`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `web_orders` (`id` int NOT NULL AUTO_INCREMENT, `customerId` int DEFAULT NULL, `guest` tinyint(1) NOT NULL DEFAULT 0, `firstName` varchar(80) NOT NULL, `lastName` varchar(80) NOT NULL, `email` varchar(160) DEFAULT NULL, `phone` varchar(40) NOT NULL, `delivery` varchar(12) NOT NULL, `address` varchar(200) DEFAULT NULL, `city` varchar(80) DEFAULT NULL, `province` varchar(80) DEFAULT NULL, `postalCode` varchar(12) DEFAULT NULL, `note` text, `subtotal` int NOT NULL, `total` int NOT NULL, `itemsCount` int NOT NULL DEFAULT 0, `currencyView` varchar(3) NOT NULL DEFAULT 'ARS', `rate` varchar(20) DEFAULT NULL, `status` varchar(16) NOT NULL DEFAULT 'nuevo', `trackingCode` varchar(80) DEFAULT NULL, `adminNote` text, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (`id`), KEY `web_orders_customer` (`customerId`), KEY `web_orders_createdAt` (`createdAt`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
+    await conn.query(
+      "CREATE TABLE IF NOT EXISTS `web_order_items` (`id` int NOT NULL AUTO_INCREMENT, `orderId` int NOT NULL, `productSlug` varchar(160) NOT NULL, `name` varchar(200) NOT NULL, `brand` varchar(80) DEFAULT NULL, `size` varchar(40) DEFAULT NULL, `color` varchar(60) DEFAULT NULL, `qty` int NOT NULL, `unitPrice` int NOT NULL, PRIMARY KEY (`id`), KEY `web_order_items_order` (`orderId`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
   } finally {
     await conn.end();
   }

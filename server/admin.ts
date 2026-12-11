@@ -495,7 +495,7 @@ function imageUrl(id: number, updatedAt: Date | string) {
   return `/api/images/${id}?v=${stamp}`;
 }
 
-async function publicCatalog(): Promise<{
+export async function publicCatalog(): Promise<{
   products: PublicProduct[];
   exchangeRate: OfficialExchangeRate;
   updatedAt: string;

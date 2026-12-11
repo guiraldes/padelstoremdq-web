@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { Minus, Plus, ShoppingBag, Trash2, X, Truck, Store } from "lucide-react";
+import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X, Truck, Store, UserRound } from "lucide-react";
 import {
   formatARS,
   installment,
@@ -10,14 +10,42 @@ import {
   displayPrice,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
+import { accountApi, useAccount } from "@/context/AccountContext";
+import AuthForm from "@/components/AuthForm";
+
+const field =
+  "w-full border border-ivory/15 bg-transparent px-3 py-2.5 text-sm text-ivory outline-none placeholder:text-ivory/30 focus:border-gold";
 
 export default function CartDrawer() {
-  const { entries, isOpen, closeCart, setQty, remove, listTotal, transferTotal, savings } =
+  const { entries, isOpen, closeCart, setQty, remove, clear, listTotal, transferTotal, savings } =
     useCart();
+  const { customer, logout } = useAccount();
+  // Sin sesión: primero elige "con mi cuenta" o "como invitado".
+  const [mode, setMode] = useState<"cuenta" | "invitado" | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [delivery, setDelivery] = useState<"envio" | "retiro">("envio");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ number: number | null; url: string; linked: boolean } | null>(null);
+
+  // Al ingresar con la cuenta se completan los datos guardados.
+  useEffect(() => {
+    if (!customer) return;
+    setAddress((v) => v || customer.address);
+    setCity((v) => v || customer.city);
+    setPostalCode((v) => v || customer.postalCode);
+  }, [customer]);
+
+  useEffect(() => {
+    if (!isOpen) setDone(null);
+  }, [isOpen]);
+
+  const usingAccount = Boolean(customer) && mode !== "invitado";
 
   useEffect(() => {
     document.body.style.overflow = isOpen ? "hidden" : "";
@@ -31,31 +59,26 @@ export default function CartDrawer() {
     };
   }, [isOpen, closeCart]);
 
-  const checkout = () => {
-    if (!entries.length) return;
-    if (!name.trim() || phone.replace(/\D/g, "").length < 6) {
-      setError("Completá tu nombre y un teléfono para que podamos coordinar el pedido.");
-      return;
-    }
-    setError("");
-
+  const buildMessage = (orderNumber: number | null, buyerName: string, buyerPhone: string) => {
     const lines = entries
-      .map(
-        (entry) => {
-          const variantParts = [
-            entry.color ? `Color: ${entry.color}` : null,
-            entry.size ? `Talle: ${entry.size}` : null,
-          ].filter(Boolean);
-          const variantText = variantParts.length ? ` | ${variantParts.join(" | ")}` : "";
-          return `• ${entry.qty} x ${entry.product.name}${variantText} — ${formatARS(
-            entry.product.price * entry.qty,
-          )}`;
-        },
-      )
+      .map((entry) => {
+        const variantParts = [
+          entry.color ? `Color: ${entry.color}` : null,
+          entry.size ? `Talle: ${entry.size}` : null,
+        ].filter(Boolean);
+        const variantText = variantParts.length ? ` | ${variantParts.join(" | ")}` : "";
+        return `• ${entry.qty} x ${entry.product.name}${variantText} — ${formatARS(
+          entry.product.price * entry.qty,
+        )}`;
+      })
       .join("\n");
-
-    const message = [
-      "¡Hola Padel Store MDQ! Quiero cerrar este pedido:",
+    const place = [address.trim(), city.trim(), postalCode.trim() ? `CP ${postalCode.trim()}` : ""]
+      .filter(Boolean)
+      .join(", ");
+    return [
+      orderNumber
+        ? `¡Hola Padel Store MDQ! Quiero cerrar el pedido N° ${orderNumber}:`
+        : "¡Hola Padel Store MDQ! Quiero cerrar este pedido:",
       "",
       lines,
       "",
@@ -66,14 +89,65 @@ export default function CartDrawer() {
             `Total con 20% OFF por transferencia: ${formatARS(transferTotal)}`,
           ]),
       delivery === "envio"
-        ? "Entrega: envío a domicilio (a cotizar según código postal)"
+        ? `Entrega: envío a domicilio${place ? ` (${place})` : " (a cotizar según código postal)"}`
         : "Entrega: retiro en Neuquén 491, Mar del Plata",
       "",
-      `Nombre: ${name.trim()}`,
-      `Teléfono: ${phone.trim()}`,
+      `Nombre: ${buyerName}`,
+      `Teléfono: ${buyerPhone}`,
+      ...(usingAccount ? ["Compra con cuenta registrada en la web."] : []),
     ].join("\n");
+  };
 
-    window.open(whatsappLink(message), "_blank", "noopener,noreferrer");
+  const checkout = async () => {
+    if (!entries.length || busy) return;
+    const buyerName = usingAccount && customer ? `${customer.firstName} ${customer.lastName}` : name.trim();
+    const buyerPhone = usingAccount && customer ? customer.phone : phone.trim();
+    if (!usingAccount) {
+      if (!name.trim() || phone.replace(/\D/g, "").length < 6) {
+        setError("Completá tu nombre y un teléfono para que podamos coordinar el pedido.");
+        return;
+      }
+    }
+    setError("");
+    setBusy(true);
+    // Se abre la pestaña ya, con el click, para que el navegador no la bloquee.
+    const win = window.open("", "_blank");
+    const [firstName, ...rest] = buyerName.split(" ");
+    try {
+      const order = await accountApi<{ number: number; linked: boolean }>("/public/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          guest: !usingAccount,
+          items: entries.map((e) => ({ slug: e.slug, qty: e.qty, size: e.size, color: e.color })),
+          firstName: usingAccount ? undefined : firstName,
+          lastName: usingAccount ? undefined : rest.join(" "),
+          phone: usingAccount ? undefined : buyerPhone,
+          email: usingAccount ? undefined : email.trim(),
+          delivery,
+          address,
+          city,
+          postalCode,
+          currencyView: isUsdDisplay() ? "USD" : "ARS",
+        }),
+      });
+      const url = whatsappLink(buildMessage(order.number, buyerName, buyerPhone));
+      if (win) win.location.href = url;
+      clear();
+      setDone({ number: order.number, url, linked: order.linked });
+    } catch (err) {
+      win?.close();
+      setError(
+        `${(err as Error).message} Si querés, podés mandarnos el pedido igual por WhatsApp desde el botón de abajo.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendWithoutSaving = () => {
+    const buyerName = usingAccount && customer ? `${customer.firstName} ${customer.lastName}` : name.trim();
+    const buyerPhone = usingAccount && customer ? customer.phone : phone.trim();
+    window.open(whatsappLink(buildMessage(null, buyerName, buyerPhone)), "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -114,7 +188,29 @@ export default function CartDrawer() {
               </button>
             </header>
 
-            {entries.length === 0 ? (
+            {done ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                <CheckCircle2 className="h-12 w-12 text-gold" />
+                <p className="display mt-6 text-3xl text-ivory">
+                  {done.number ? `Pedido N° ${done.number}` : "Pedido armado"}
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-ivory/55">
+                  Lo guardamos. Mandanos el mensaje de WhatsApp para confirmar stock, pago y entrega.
+                </p>
+                <a href={done.url} target="_blank" rel="noopener noreferrer" className="gold-button mt-7 px-6 py-3 text-xs">
+                  Abrir WhatsApp con el pedido
+                </a>
+                {done.linked ? (
+                  <Link href="/cuenta" onClick={closeCart} className="mt-4 text-xs uppercase tracking-[0.14em] text-gold/80 hover:text-gold">
+                    Seguir mi pedido en Mi cuenta
+                  </Link>
+                ) : (
+                  <p className="mt-4 text-[11px] text-ivory/40">
+                    ¿Querés seguir tus próximos pedidos? <Link href="/cuenta" onClick={closeCart} className="text-gold/80 hover:text-gold">Creá tu cuenta</Link>.
+                  </p>
+                )}
+              </div>
+            ) : entries.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
                 <div className="flex h-20 w-20 items-center justify-center rounded-full border border-ivory/15">
                   <ShoppingBag className="h-8 w-8 text-gold/70" />
@@ -275,61 +371,131 @@ export default function CartDrawer() {
 
                   <div className="mt-6 border border-ivory/10 p-4">
                     <p className="eyebrow">Datos del pedido</p>
-                    <div className="mt-3 space-y-3">
-                      <input
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        placeholder="Nombre y apellido"
-                        aria-label="Nombre y apellido"
-                        className="w-full border border-ivory/15 bg-transparent px-3 py-2.5 text-sm text-ivory outline-none placeholder:text-ivory/30 focus:border-gold"
-                      />
-                      <input
-                        value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                        placeholder="Teléfono / WhatsApp"
-                        inputMode="tel"
-                        aria-label="Teléfono"
-                        className="w-full border border-ivory/15 bg-transparent px-3 py-2.5 text-sm text-ivory outline-none placeholder:text-ivory/30 focus:border-gold"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
+
+                    {usingAccount && customer ? (
+                      <div className="mt-3 flex items-start justify-between gap-3 border border-gold/30 bg-gold/5 p-3">
+                        <div className="min-w-0 text-xs leading-relaxed text-ivory/70">
+                          <p className="flex items-center gap-1.5 font-semibold text-ivory">
+                            <UserRound className="h-3.5 w-3.5 text-gold" /> {customer.firstName} {customer.lastName}
+                          </p>
+                          <p className="truncate">{customer.email} · {customer.phone}</p>
+                          <p className="mt-1 text-[11px] text-gold/80">Vas a poder seguir este pedido desde Mi cuenta.</p>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => setDelivery("envio")}
-                          className={`flex items-center justify-center gap-2 border px-3 py-2.5 text-[11px] uppercase tracking-[0.1em] transition-colors ${
-                            delivery === "envio"
-                              ? "border-gold bg-gold/10 text-gold"
-                              : "border-ivory/15 text-ivory/60"
-                          }`}
+                          onClick={() => {
+                            void logout();
+                            setMode(null);
+                          }}
+                          className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-ivory/45 hover:text-gold"
                         >
-                          <Truck className="h-3.5 w-3.5" /> Envío
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDelivery("retiro")}
-                          className={`flex items-center justify-center gap-2 border px-3 py-2.5 text-[11px] uppercase tracking-[0.1em] transition-colors ${
-                            delivery === "retiro"
-                              ? "border-gold bg-gold/10 text-gold"
-                              : "border-ivory/15 text-ivory/60"
-                          }`}
-                        >
-                          <Store className="h-3.5 w-3.5" /> Retiro
+                          No soy yo
                         </button>
                       </div>
-                    </div>
-                    {error ? <p className="mt-3 text-xs text-gold-light">{error}</p> : null}
+                    ) : mode === null ? (
+                      <div className="mt-3 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setMode("cuenta")}
+                          className="w-full border border-gold/50 bg-gold/10 p-3 text-left transition-colors hover:border-gold"
+                        >
+                          <span className="block text-sm font-semibold text-gold">Comprar con mi cuenta</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-ivory/55">
+                            Ingresá o creá tu cuenta en un minuto y seguí el estado y el envío de tu pedido.
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMode("invitado")}
+                          className="w-full border border-ivory/15 p-3 text-left transition-colors hover:border-ivory/40"
+                        >
+                          <span className="block text-sm font-semibold text-ivory">Comprar como invitado</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed text-ivory/50">
+                            Sin registrarte: solo tu nombre y teléfono.
+                          </span>
+                        </button>
+                      </div>
+                    ) : mode === "cuenta" ? (
+                      <div className="mt-3">
+                        <AuthForm compact initialMode="register" />
+                        <button type="button" onClick={() => setMode("invitado")} className="mt-3 w-full text-center text-[11px] uppercase tracking-[0.12em] text-ivory/45 hover:text-gold">
+                          Prefiero comprar como invitado
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-3 space-y-3">
+                        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre y apellido" aria-label="Nombre y apellido" className={field} autoComplete="name" />
+                        <input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Teléfono / WhatsApp" inputMode="tel" aria-label="Teléfono" className={field} autoComplete="tel" />
+                        <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email (opcional)" type="email" aria-label="Email" className={field} autoComplete="email" />
+                        <button type="button" onClick={() => setMode(customer ? null : "cuenta")} className="w-full text-center text-[11px] uppercase tracking-[0.12em] text-ivory/45 hover:text-gold">
+                          {customer ? "Usar mi cuenta" : "Mejor quiero comprar con cuenta"}
+                        </button>
+                      </div>
+                    )}
+
+                    {usingAccount || mode === "invitado" ? (
+                      <div className="mt-3 space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDelivery("envio")}
+                            className={`flex items-center justify-center gap-2 border px-3 py-2.5 text-[11px] uppercase tracking-[0.1em] transition-colors ${
+                              delivery === "envio"
+                                ? "border-gold bg-gold/10 text-gold"
+                                : "border-ivory/15 text-ivory/60"
+                            }`}
+                          >
+                            <Truck className="h-3.5 w-3.5" /> Envío
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDelivery("retiro")}
+                            className={`flex items-center justify-center gap-2 border px-3 py-2.5 text-[11px] uppercase tracking-[0.1em] transition-colors ${
+                              delivery === "retiro"
+                                ? "border-gold bg-gold/10 text-gold"
+                                : "border-ivory/15 text-ivory/60"
+                            }`}
+                          >
+                            <Store className="h-3.5 w-3.5" /> Retiro
+                          </button>
+                        </div>
+                        {delivery === "envio" ? (
+                          <>
+                            <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Dirección (opcional)" aria-label="Dirección" className={field} autoComplete="street-address" />
+                            <div className="grid grid-cols-[1fr_7rem] gap-2">
+                              <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Ciudad" aria-label="Ciudad" className={field} />
+                              <input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} placeholder="CP" aria-label="Código postal" className={field} />
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {error ? (
+                      <div className="mt-3 text-xs text-gold-light">
+                        <p>{error}</p>
+                        {/Si querés/.test(error) ? (
+                          <button type="button" onClick={sendWithoutSaving} className="mt-2 underline underline-offset-2 hover:text-gold">
+                            Enviar por WhatsApp sin guardar
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 
                 <footer className="border-t border-ivory/10 px-6 py-5">
                   <button
                     type="button"
-                    onClick={checkout}
-                    className="gold-button flex w-full items-center justify-center gap-2 px-6 py-4 text-xs"
+                    onClick={() => void checkout()}
+                    disabled={busy || (!usingAccount && mode !== "invitado")}
+                    className="gold-button flex w-full items-center justify-center gap-2 px-6 py-4 text-xs disabled:opacity-50"
                   >
-                    Finalizar por WhatsApp
+                    {busy ? "Guardando pedido…" : "Finalizar por WhatsApp"}
                   </button>
                   <p className="mt-3 text-center text-[10px] leading-relaxed text-ivory/35">
-                    Se abre WhatsApp con el pedido armado. No se cobra nada en este paso.
+                    {!usingAccount && mode !== "invitado"
+                      ? "Elegí si comprás con tu cuenta o como invitado."
+                      : "Guardamos el pedido y se abre WhatsApp con todo armado. No se cobra nada en este paso."}
                     <br />
                     Transferencia bancaria o coordinamos el medio de pago.
                   </p>

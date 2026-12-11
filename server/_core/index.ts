@@ -5,6 +5,7 @@ import { createAdminRouter } from "../admin";
 import { createPosRouter } from "../pos";
 import { createStockAlertsRouter } from "../stockAlerts";
 import { createStockCountsRouter } from "../stockCounts";
+import { createCustomersRouter } from "../customers";
 import { createSiteImagesRouter, siteImagesFromEnv } from "../siteImages";
 import { importFromEnv } from "../shopifyImport";
 import { importBackupIfEmpty } from "../importBackup";
@@ -32,6 +33,7 @@ async function startServer() {
   app.use("/api", createStockAlertsRouter());
   app.use("/api", createStockCountsRouter());
   app.use("/api", createSiteImagesRouter());
+  app.use("/api", createCustomersRouter());
 
   // En desarrollo usa Vite; en producción sirve los archivos compilados
   if (process.env.NODE_ENV === "development") {

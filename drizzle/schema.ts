@@ -188,3 +188,78 @@ export const stockCountItems = mysqlTable("stock_count_items", {
   expected: int("expected"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+/** Clientes registrados en la tienda web. La contraseña se guarda con scrypt (nunca en texto). */
+export const customers = mysqlTable("customers", {
+  id: int("id").autoincrement().primaryKey(),
+  firstName: varchar("firstName", { length: 80 }).notNull(),
+  lastName: varchar("lastName", { length: 80 }).notNull(),
+  email: varchar("email", { length: 160 }).notNull().unique(),
+  phone: varchar("phone", { length: 40 }).notNull(),
+  passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+  address: varchar("address", { length: 200 }),
+  city: varchar("city", { length: 80 }),
+  province: varchar("province", { length: 80 }),
+  postalCode: varchar("postalCode", { length: 12 }),
+  /** Aceptó recibir promociones (casilla sin marcar por defecto). */
+  marketingOptIn: boolean("marketingOptIn").default(false).notNull(),
+  marketingOptInAt: timestamp("marketingOptInAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  lastLoginAt: timestamp("lastLoginAt"),
+});
+
+export type CustomerRow = typeof customers.$inferSelect;
+
+/** Sesiones abiertas de clientes. Solo se guarda el hash del token de la cookie. */
+export const customerSessions = mysqlTable("customer_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId").notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+/** Pedidos finalizados en la tienda web (con cuenta o como invitado). Importes en pesos. */
+export const webOrders = mysqlTable("web_orders", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customerId"),
+  guest: boolean("guest").default(false).notNull(),
+  firstName: varchar("firstName", { length: 80 }).notNull(),
+  lastName: varchar("lastName", { length: 80 }).notNull(),
+  email: varchar("email", { length: 160 }),
+  phone: varchar("phone", { length: 40 }).notNull(),
+  delivery: varchar("delivery", { length: 12 }).notNull(),
+  address: varchar("address", { length: 200 }),
+  city: varchar("city", { length: 80 }),
+  province: varchar("province", { length: 80 }),
+  postalCode: varchar("postalCode", { length: 12 }),
+  note: text("note"),
+  /** Total de lista (precio con cuotas). */
+  subtotal: int("subtotal").notNull(),
+  /** Total con 20% OFF por transferencia. */
+  total: int("total").notNull(),
+  itemsCount: int("itemsCount").default(0).notNull(),
+  currencyView: varchar("currencyView", { length: 3 }).default("ARS").notNull(),
+  rate: varchar("rate", { length: 20 }),
+  status: varchar("status", { length: 16 }).default("nuevo").notNull(),
+  trackingCode: varchar("trackingCode", { length: 80 }),
+  /** Nota interna: el cliente no la ve. */
+  adminNote: text("adminNote"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type WebOrderRow = typeof webOrders.$inferSelect;
+
+export const webOrderItems = mysqlTable("web_order_items", {
+  id: int("id").autoincrement().primaryKey(),
+  orderId: int("orderId").notNull(),
+  productSlug: varchar("productSlug", { length: 160 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  brand: varchar("brand", { length: 80 }),
+  size: varchar("size", { length: 40 }),
+  color: varchar("color", { length: 60 }),
+  qty: int("qty").notNull(),
+  unitPrice: int("unitPrice").notNull(),
+});
