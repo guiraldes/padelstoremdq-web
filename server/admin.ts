@@ -96,7 +96,7 @@ function parseTicker(value: unknown): TickerSettings {
 }
 
 /** Decoración de temporada (Navidad). Se muestra solo entre "from" y "until" (hora Argentina). */
-export const DEFAULT_SEASON = { enabled: true, theme: "navidad", from: "2026-12-11", until: "2027-01-07", snow: true, lights: true };
+export const DEFAULT_SEASON = { enabled: true, theme: "navidad", from: "2026-12-11", until: "2027-01-07", snow: true, lights: true, santa: true, tree: true, mistletoe: true, bows: true };
 type SeasonSettings = typeof DEFAULT_SEASON;
 const isoDay = (v: unknown, fallback: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : fallback);
 
@@ -110,6 +110,10 @@ function parseSeason(value: unknown): SeasonSettings {
     until: isoDay(o.until, DEFAULT_SEASON.until),
     snow: o.snow === undefined ? true : Boolean(o.snow),
     lights: o.lights === undefined ? true : Boolean(o.lights),
+    santa: o.santa === undefined ? true : Boolean(o.santa),
+    tree: o.tree === undefined ? true : Boolean(o.tree),
+    mistletoe: o.mistletoe === undefined ? true : Boolean(o.mistletoe),
+    bows: o.bows === undefined ? true : Boolean(o.bows),
   };
 }
 
@@ -951,7 +955,7 @@ export function createAdminRouter() {
     const season = await readSeason();
     res.json({
       ticker: await readTicker(),
-      season: { active: seasonActive(season), theme: season.theme, snow: season.snow, lights: season.lights },
+      season: { ...season, active: seasonActive(season), enabled: undefined, from: undefined, until: undefined },
     });
   });
 

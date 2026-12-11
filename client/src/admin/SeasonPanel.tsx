@@ -38,7 +38,7 @@ export default function SeasonPanel({ notify }: { notify: (text: string, error?:
         <div>
           <h2 className="text-xl font-semibold text-paper">🎄 Decoración navideña</h2>
           <p className="mt-1 text-sm text-paper/55">
-            Nieve, guirnalda de luces bajo el menú y gorro de Papá Noel en el logo. Fuera de las fechas el sitio queda
+            Nieve, luces, muérdagos, Papá Noel, arbolito con regalos, moños en los productos y gorro en el logo. Fuera de las fechas el sitio queda
             exactamente como el original.
           </p>
         </div>
@@ -57,15 +57,22 @@ export default function SeasonPanel({ notify }: { notify: (text: string, error?:
           <input id="season-until" type="date" value={season.until} onChange={(e) => set({ until: e.target.value })} />
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-5 text-sm text-paper/75">
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={season.snow} onChange={(e) => set({ snow: e.target.checked })} /> Nieve cayendo
-        </label>
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={season.lights} onChange={(e) => set({ lights: e.target.checked })} /> Guirnalda de luces
-        </label>
+      <div className="mt-4 grid gap-2 text-sm text-paper/75 sm:grid-cols-2">
+        {(
+          [
+            ["snow", "❄️ Nieve cayendo"],
+            ["lights", "💡 Guirnalda de luces bajo el menú"],
+            ["mistletoe", "🌿 Muérdagos colgando del menú"],
+            ["santa", "🎅 Papá Noel en trineo cruzando la pantalla"],
+            ["tree", "🎄 Arbolito con regalos (abajo a la izquierda, en compu)"],
+            ["bows", "🎀 Moños de regalo en los productos"],
+          ] as [keyof SeasonSettings, string][]
+        ).map(([key, label]) => (
+          <label key={key} className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={Boolean(season[key])} onChange={(e) => set({ [key]: e.target.checked })} /> {label}
+          </label>
+        ))}
       </div>
-
       <div className="mt-5 flex flex-wrap gap-3">
         <button type="button" className="btn btn-gold" disabled={busy} onClick={() => void save({ enabled: true })}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : null} Guardar y activar

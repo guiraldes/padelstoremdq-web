@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { GiftBow } from "./Christmas";
 import { Plus, ArrowRight, ArrowUpRight, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
 import StockAlertDialog from "@/components/StockAlertDialog";
 import { Link } from "wouter";
@@ -105,6 +106,7 @@ export default function ProductCard({ product }: { product: Product }) {
               loading="lazy"
               className="h-full w-full object-contain px-5 pb-8 pt-5 drop-shadow-[0_22px_28px_rgba(0,0,0,0.55)] transition-transform duration-[900ms] ease-[cubic-bezier(.16,1,.3,1)] group-hover:scale-[1.06]"
             />
+            <GiftBow />
           </div>
 
           {badge ? (

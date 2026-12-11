@@ -1,6 +1,6 @@
 export type PublicSettings = {
   ticker?: { enabled?: boolean; items?: string[] };
-  season?: { active?: boolean; theme?: string; snow?: boolean; lights?: boolean };
+  season?: { active?: boolean; theme?: string; snow?: boolean; lights?: boolean; santa?: boolean; tree?: boolean; mistletoe?: boolean; bows?: boolean };
 };
 
 let cached: Promise<PublicSettings | null> | null = null;

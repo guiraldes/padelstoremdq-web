@@ -534,3 +534,23 @@ html[data-theme="light"] .brand-logo {
 @media (prefers-reduced-motion: reduce) {
   .xmas-bulb { animation: none; }
 }
+
+.xmas-sway { transform-origin: 50% 0; animation: xmas-sway 3.6s ease-in-out infinite; }
+@keyframes xmas-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+.xmas-sleigh { transform: translateX(-280px); animation: xmas-sleigh 48s linear infinite; animation-delay: 6s; }
+@keyframes xmas-sleigh {
+  0% { transform: translate(-280px, 0); }
+  8% { transform: translate(30vw, -18px); }
+  16% { transform: translate(65vw, 10px); }
+  26% { transform: translate(calc(100vw + 40px), -24px); }
+  100% { transform: translate(calc(100vw + 40px), -24px); }
+}
+.xmas-nose { animation: xmas-twinkle 1.2s ease-in-out infinite; }
+.xmas-ornament { animation: xmas-twinkle 2.6s ease-in-out infinite; }
+.xmas-star { transform-origin: 66px 14px; animation: xmas-star 3s ease-in-out infinite; }
+@keyframes xmas-star { 0%, 100% { filter: drop-shadow(0 0 2px #f4c430); } 50% { filter: drop-shadow(0 0 7px #ffe28a); } }
+.group:hover .xmas-bow { animation: xmas-wiggle .6s ease-in-out; }
+@keyframes xmas-wiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-8deg); } 60% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .xmas-sway, .xmas-nose, .xmas-ornament, .xmas-star, .xmas-bow { animation: none !important; }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPublicSettings } from "@/lib/publicSettings";
-import { Garland, SantaHat, useSeason } from "./Christmas";
+import { Garland, Mistletoe, SantaHat, useSeason } from "./Christmas";
 import { Link, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
 import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
@@ -144,6 +144,7 @@ export default function Header() {
         }`}
       >
         <Garland active={season.active && season.lights} />
+        <Mistletoe active={season.active && season.mistletoe} />
         <div className="container flex h-[74px] items-center justify-between gap-4 sm:gap-6">
           <Link
             href="/"
