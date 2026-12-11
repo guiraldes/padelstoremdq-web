@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useAccount, type Customer } from "@/context/AccountContext";
 import { whatsappLink } from "@/data/products";
 
@@ -37,6 +37,12 @@ const AuthForm = forwardRef<AuthFormHandle, AuthFormProps>(function AuthForm(
   const [website, setWebsite] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const alertRef = useRef<HTMLParagraphElement>(null);
+
+  // Si hay un aviso, lo llevamos a la vista (en el carrito el formulario puede quedar abajo).
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
 
   const run = async (): Promise<Customer | null> => {
     setError("");
@@ -145,7 +151,7 @@ const AuthForm = forwardRef<AuthFormHandle, AuthFormProps>(function AuthForm(
       />
 
       {error ? (
-        <p role="alert" className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+        <p ref={alertRef} role="alert" className="border border-red-400/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
           {error}
         </p>
       ) : null}
