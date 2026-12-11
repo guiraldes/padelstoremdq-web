@@ -509,48 +509,77 @@ html[data-theme="light"] .brand-logo {
   opacity: 0.9;
 }
 
-/* Decoración navideña (solo se usa mientras está activa la temporada) */
+/* Decoración navideña "negro y oro" (solo se usa mientras está activa la temporada) */
+:root {
+  --xmas-g1: #fff1c4;
+  --xmas-g2: #f2d597;
+  --xmas-g3: #d9b25e;
+  --xmas-g4: #8a6420;
+}
+html[data-theme="light"] {
+  --xmas-g1: #e9c77a;
+  --xmas-g2: #c2913a;
+  --xmas-g3: #96681a;
+  --xmas-g4: #5f3f0b;
+}
+
 .xmas-bulb {
-  width: 7px;
-  height: 10px;
-  border-radius: 50% 50% 45% 45%;
-  box-shadow: 0 0 6px 1px currentColor;
-  animation: xmas-twinkle 2.4s ease-in-out infinite;
+  position: absolute;
+  width: 6px;
+  height: 9px;
+  border-radius: 50% 50% 46% 46% / 42% 42% 58% 58%;
+  background: radial-gradient(circle at 38% 30%, #fff 0 16%, var(--bulb) 46%, color-mix(in srgb, var(--bulb) 62%, #3a2a10) 100%);
+  box-shadow:
+    0 0 5px 1px color-mix(in srgb, var(--bulb) 75%, transparent),
+    0 0 14px 4px color-mix(in srgb, var(--bulb) 26%, transparent);
+  animation: xmas-glow 3.4s ease-in-out infinite;
 }
 .xmas-bulb::before {
   content: "";
   position: absolute;
-  left: 1.5px;
-  top: -3px;
-  width: 4px;
+  left: 1.25px;
+  top: -2.5px;
+  width: 3.5px;
   height: 3px;
-  border-radius: 1px;
-  background: #3b4a3f;
+  border-radius: 1px 1px 0 0;
+  background: linear-gradient(90deg, #8a6420, #f2d597 50%, #8a6420);
 }
-@keyframes xmas-twinkle {
-  0%, 100% { opacity: 1; filter: brightness(1.15); }
-  50% { opacity: 0.45; filter: brightness(0.7); box-shadow: 0 0 2px 0 currentColor; }
+@keyframes xmas-glow {
+  0%, 100% { opacity: 1; }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 3px 0 color-mix(in srgb, var(--bulb) 60%, transparent);
+  }
 }
-@media (prefers-reduced-motion: reduce) {
-  .xmas-bulb { animation: none; }
+html[data-theme="light"] .xmas-bulb {
+  box-shadow:
+    0 0 0 0.5px rgba(95, 63, 11, 0.45),
+    0 0 8px 2px color-mix(in srgb, var(--bulb) 55%, transparent);
 }
 
-.xmas-sway { transform-origin: 50% 0; animation: xmas-sway 3.6s ease-in-out infinite; }
-@keyframes xmas-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-.xmas-sleigh { transform: translateX(-280px); animation: xmas-sleigh 48s linear infinite; animation-delay: 6s; }
+.xmas-sway { transform-origin: 50% 0; animation: xmas-sway 4.2s ease-in-out infinite; }
+@keyframes xmas-sway { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(3.5deg); } }
+.xmas-star-glow { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--xmas-g2) 60%, transparent)); }
+
+.xmas-twinkle { animation: xmas-twinkle 2.8s ease-in-out infinite; }
+@keyframes xmas-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.xmas-star-pulse { transform-box: fill-box; transform-origin: center; animation: xmas-pulse 3.2s ease-in-out infinite; }
+@keyframes xmas-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.12); } }
+.xmas-floor { opacity: 0.35; }
+html[data-theme="light"] .xmas-floor { opacity: 0.1; }
+
+.xmas-sleigh { transform: translateX(-320px); animation: xmas-sleigh 46s linear infinite; animation-delay: 5s; }
 @keyframes xmas-sleigh {
-  0% { transform: translate(-280px, 0); }
-  8% { transform: translate(30vw, -18px); }
-  16% { transform: translate(65vw, 10px); }
-  26% { transform: translate(calc(100vw + 40px), -24px); }
-  100% { transform: translate(calc(100vw + 40px), -24px); }
+  0% { transform: translate(-320px, 34px) rotate(-4deg); }
+  7% { transform: translate(22vw, -4px) rotate(-1deg); }
+  14% { transform: translate(50vw, 6px) rotate(1deg); }
+  21% { transform: translate(78vw, -10px) rotate(-2deg); }
+  27% { transform: translate(calc(100vw + 60px), -34px) rotate(-5deg); }
+  100% { transform: translate(calc(100vw + 60px), -34px) rotate(-5deg); }
 }
-.xmas-nose { animation: xmas-twinkle 1.2s ease-in-out infinite; }
-.xmas-ornament { animation: xmas-twinkle 2.6s ease-in-out infinite; }
-.xmas-star { transform-origin: 66px 14px; animation: xmas-star 3s ease-in-out infinite; }
-@keyframes xmas-star { 0%, 100% { filter: drop-shadow(0 0 2px #f4c430); } 50% { filter: drop-shadow(0 0 7px #ffe28a); } }
+
 .group:hover .xmas-bow { animation: xmas-wiggle .6s ease-in-out; }
 @keyframes xmas-wiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-8deg); } 60% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .xmas-sway, .xmas-nose, .xmas-ornament, .xmas-star, .xmas-bow { animation: none !important; }
+  .xmas-bulb, .xmas-sway, .xmas-twinkle, .xmas-star-pulse, .xmas-bow { animation: none !important; }
 }

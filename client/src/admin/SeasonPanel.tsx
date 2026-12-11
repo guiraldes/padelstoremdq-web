@@ -38,7 +38,7 @@ export default function SeasonPanel({ notify }: { notify: (text: string, error?:
         <div>
           <h2 className="text-xl font-semibold text-paper">🎄 Decoración navideña</h2>
           <p className="mt-1 text-sm text-paper/55">
-            Nieve, luces, muérdagos, Papá Noel, arbolito con regalos, moños en los productos y gorro en el logo. Fuera de las fechas el sitio queda
+            Estilo negro y oro: nieve con destellos, luces cálidas, adornos colgando, Papá Noel en trineo, árbol de luces con regalos, moños en los productos y gorro en el logo. Fuera de las fechas el sitio queda
             exactamente como el original.
           </p>
         </div>
@@ -60,11 +60,11 @@ export default function SeasonPanel({ notify }: { notify: (text: string, error?:
       <div className="mt-4 grid gap-2 text-sm text-paper/75 sm:grid-cols-2">
         {(
           [
-            ["snow", "❄️ Nieve cayendo"],
-            ["lights", "💡 Guirnalda de luces bajo el menú"],
-            ["mistletoe", "🌿 Muérdagos colgando del menú"],
+            ["snow", "❄️ Nieve con destellos dorados"],
+            ["lights", "💡 Guirnalda de luces cálidas bajo el menú"],
+            ["mistletoe", "✨ Adornos colgando del menú"],
             ["santa", "🎅 Papá Noel en trineo cruzando la pantalla"],
-            ["tree", "🎄 Arbolito con regalos (abajo a la izquierda, en compu)"],
+            ["tree", "🎄 Árbol de luces con regalos (abajo a la izquierda, en compu)"],
             ["bows", "🎀 Moños de regalo en los productos"],
           ] as [keyof SeasonSettings, string][]
         ).map(([key, label]) => (
