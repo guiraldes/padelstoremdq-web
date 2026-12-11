@@ -343,7 +343,7 @@ export default function Shop() {
       <section className="container py-10 md:py-14">
         <div className="flex gap-10">
           <aside className="hidden w-56 shrink-0 lg:block">
-            <div className="sticky top-28">{FilterPanel}</div>
+            <div className="sticky top-28 xl:top-40">{FilterPanel}</div>
           </aside>
 
           <div className="min-w-0 flex-1">

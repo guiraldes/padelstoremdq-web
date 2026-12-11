@@ -169,29 +169,6 @@ export default function Header() {
             <SantaHat active={season.active} />
           </Link>
 
-          <nav className="hidden items-center gap-4 xl:flex" aria-label="Categorías">
-            {navItems.filter((item) => !item.secondary).map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onMouseEnter={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
-                onMouseLeave={closeMegaSoon}
-                onFocus={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
-                className={`relative py-2 text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
-                  item.highlight
-                    ? "rounded-full bg-gold px-3 py-1 text-on-gold"
-                    : isActive(item.href)
-                      ? "text-gold"
-                      : "text-ivory/70 hover:text-ivory"
-                }`}
-              >
-                {item.label}
-                {isActive(item.href) ? (
-                  <span className="absolute inset-x-0 -bottom-0.5 h-px bg-gold" />
-                ) : null}
-              </Link>
-            ))}
-          </nav>
 
           <div className="flex items-center gap-1 sm:gap-2">
             <CurrencyToggle className="hidden sm:flex" />
@@ -249,6 +226,33 @@ export default function Header() {
             </button>
           </div>
         </div>
+
+        {/* Menú de categorías en su propia franja (compu): letra más grande y en una sola línea. */}
+        <nav className="hidden border-t border-ivory/10 xl:block" aria-label="Categorías">
+          <div className="container flex h-12 items-center justify-center gap-7 2xl:gap-10">
+            {navItems.filter((item) => !item.secondary).map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onMouseEnter={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
+                onMouseLeave={closeMegaSoon}
+                onFocus={() => openMega(item.category && subcategories[item.category] ? item.category : null)}
+                className={`relative whitespace-nowrap py-2 text-sm font-semibold uppercase tracking-[0.1em] transition-colors ${
+                  item.highlight
+                    ? "rounded-full bg-gold px-4 py-1.5 text-on-gold"
+                    : isActive(item.href)
+                      ? "text-gold"
+                      : "text-ivory/80 hover:text-ivory"
+                }`}
+              >
+                {item.label}
+                {isActive(item.href) ? (
+                  <span className="absolute inset-x-0 -bottom-0.5 h-px bg-gold" />
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        </nav>
 
         {mega && subcategories[mega] ? (
           <div

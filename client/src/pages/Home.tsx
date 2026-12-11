@@ -107,7 +107,7 @@ export default function Home() {
           <div className="court-grid absolute inset-0 opacity-25" />
         </div>
 
-        <div className="container relative grid min-h-[calc(100vh-112px)] items-center gap-10 py-14 lg:grid-cols-[1.08fr_0.92fr] lg:py-20">
+        <div className="container relative grid min-h-[calc(100vh-112px)] items-center xl:min-h-[calc(100vh-160px)] gap-10 py-14 lg:grid-cols-[1.08fr_0.92fr] lg:py-20">
           <div className="relative z-10 min-w-0">
             <Reveal>
               <div className="flex items-center gap-3">
