@@ -541,7 +541,7 @@ export function ChristmasTree() {
   if (!season.active || !season.tree || hidden) return null;
   const gold = `url(#${id}-g)`;
   return (
-    <div className="group fixed bottom-4 left-4 z-40 hidden w-32 lg:block">
+    <div className="pointer-events-none fixed bottom-4 left-4 z-40 hidden w-32 lg:block">
       <button
         type="button"
         onClick={() => {
@@ -553,7 +553,7 @@ export function ChristmasTree() {
           }
         }}
         aria-label="Ocultar arbolito"
-        className="absolute -right-1 -top-1 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-ivory/20 bg-ink/90 text-xs text-ivory opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100"
+        className="absolute -right-1 -top-1 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-ivory/20 bg-ink/90 text-xs text-ivory opacity-50 transition-opacity pointer-events-auto hover:opacity-100 focus:opacity-100"
       >
         ×
       </button>
