@@ -240,11 +240,6 @@ export function PriceCheckView({
               <span className={`rounded-full px-3 py-1 font-semibold ${p.stock > 0 ? "bg-emerald-400/10 text-emerald-300" : "bg-red-400/10 text-red-300"}`}>
                 {p.stock > 0 ? `Stock: ${p.stock}` : "Sin stock"}
               </span>
-              {p.costUsd ? (
-                <span className="rounded-full bg-panel-2 px-3 py-1 text-paper/60">
-                  Costo {usd(p.costUsd)}
-                </span>
-              ) : null}
               {p.active ? null : <span className="rounded-full bg-panel-2 px-3 py-1 text-paper/60">Oculto en la web</span>}
             </div>
             {p.sizes?.length ? (
@@ -260,7 +255,9 @@ export function PriceCheckView({
             ) : null}
           </div>
         </div>
-      ) : (
+      ) : null}
+      {p ? <ProductInfo product={p} /> : null}
+      {p ? null : (
         <div className="mt-10 text-center text-paper/45">
           <ScanBarcode size={44} className="mx-auto text-gold/60" />
           <p className="mt-3 text-sm">Pasá el lector por el código de barras o QR, o usá la cámara.</p>
@@ -658,3 +655,39 @@ export function CountView({
   );
 }
 
+
+/** Descripción y ficha técnica del producto consultado (lo mismo que ve el cliente en la web). */
+function ProductInfo({ product }: { product: AdminProduct }) {
+  const summary = (product.summary ?? "").trim();
+  const description = (product.description ?? "").trim();
+  const specs = (product.specs ?? []).filter((spec) => spec.label && spec.value);
+  const text = [summary, description && description !== summary ? description : ""].filter(Boolean);
+  if (!text.length && !specs.length) return null;
+  return (
+    <div className="mt-4 grid gap-4 md:grid-cols-2">
+      {text.length ? (
+        <div className="card p-5">
+          <p className="mb-2 text-[0.65rem] uppercase tracking-[0.2em] text-gold">Descripción</p>
+          {text.map((block, i) => (
+            <p key={i} className="mb-3 whitespace-pre-line text-sm leading-relaxed text-paper/80 last:mb-0">
+              {block}
+            </p>
+          ))}
+        </div>
+      ) : null}
+      {specs.length ? (
+        <div className="card p-5">
+          <p className="mb-2 text-[0.65rem] uppercase tracking-[0.2em] text-gold">Ficha técnica</p>
+          <dl className="divide-y divide-line">
+            {specs.map((spec, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2 text-sm">
+                <dt className="text-paper/50">{spec.label}</dt>
+                <dd className="text-paper">{spec.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+    </div>
+  );
+}
