@@ -210,6 +210,39 @@ function setSessionCookie(req: Request, res: Response, value: string, maxAgeMs: 
   res.append("Set-Cookie", parts.join("; "));
 }
 
+/** ¿La petición viene de un administrador con sesión iniciada? */
+export function isAdminRequest(req: Request) {
+  return isValidToken(readCookie(req, COOKIE));
+}
+
+/** Modo construcción: el público ve la pantalla de "Nos estamos renovando"; los administradores, el sitio. */
+export const DEFAULT_LAUNCH = { enabled: true, openAt: "2027-01-01T00:00" };
+export type LaunchSettings = typeof DEFAULT_LAUNCH;
+
+function parseLaunch(value: unknown): LaunchSettings {
+  if (!value || typeof value !== "object") return DEFAULT_LAUNCH;
+  const o = value as Record<string, unknown>;
+  const openAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(o.openAt ?? "")) ? String(o.openAt) : DEFAULT_LAUNCH.openAt;
+  return { enabled: Boolean(o.enabled), openAt };
+}
+
+let launchCache: { at: number; value: LaunchSettings } | null = null;
+export async function readLaunch(fresh = false): Promise<LaunchSettings> {
+  if (!fresh && launchCache && Date.now() - launchCache.at < 15000) return launchCache.value;
+  const db = await getDb();
+  let value = DEFAULT_LAUNCH;
+  if (db) {
+    try {
+      const [row] = await db.select().from(siteSettings).where(eq(siteSettings.key, "launch")).limit(1);
+      if (row) value = parseLaunch(row.value);
+    } catch {
+      /* tabla no disponible: queda el valor por defecto */
+    }
+  }
+  launchCache = { at: Date.now(), value };
+  return value;
+}
+
 export function requireAdmin(req: Request, res: Response, next: () => void) {
   if (!isValidToken(readCookie(req, COOKIE))) {
     res.status(401).json({ error: "No autorizado" });
@@ -1014,6 +1047,26 @@ export function createAdminRouter() {
   router.get("/admin/settings", requireAdmin, async (_req, res) => {
     const season = await readSeason();
     res.json({ ticker: await readTicker(), season: { ...season, activeNow: seasonActive(season) } });
+  });
+
+  router.get("/admin/settings/launch", requireAdmin, async (_req, res) => {
+    res.json({ launch: await readLaunch(true) });
+  });
+
+  router.put("/admin/settings/launch", requireAdmin, async (req, res) => {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: "Base de datos no disponible" });
+      return;
+    }
+    const launch = parseLaunch(req.body);
+    try {
+      await db.insert(siteSettings).values({ key: "launch", value: launch }).onDuplicateKeyUpdate({ set: { value: launch } });
+      launchCache = { at: Date.now(), value: launch };
+      res.json({ ok: true, launch });
+    } catch {
+      res.status(500).json({ error: "No se pudo guardar" });
+    }
   });
 
   router.put("/admin/settings/season", requireAdmin, async (req, res) => {

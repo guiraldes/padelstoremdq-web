@@ -14,6 +14,7 @@ import { downloadExternalImages } from "../downloadImages";
 import { ensureImageFilesTable } from "../imageStore";
 import { migrateImagesToBucket } from "../migrateImagesToBucket";
 import { serveStatic, setupVite } from "./vite";
+import { installComingSoon } from "../comingSoon";
 
 // Un error suelto en una consulta no debe tirar abajo toda la tienda.
 process.on("unhandledRejection", (error) => {
@@ -31,6 +32,7 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  installComingSoon(app);
   app.use("/api", createAdminRouter());
   app.use("/api", createPosRouter());
   app.use("/api", createStockAlertsRouter());

@@ -6,6 +6,7 @@ import ProductsPanel from "./ProductsPanel";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
 import SeasonPanel from "./SeasonPanel";
+import LaunchPanel from "./LaunchPanel";
 import StockAlertsPanel from "./StockAlertsPanel";
 import CustomersPanel from "./CustomersPanel";
 import WebOrdersPanel from "./WebOrdersPanel";
@@ -188,6 +189,7 @@ export default function AdminApp() {
         {tab === "clientes" ? <CustomersPanel notify={notify} /> : null}
         {tab === "sitio" ? (
           <>
+            <LaunchPanel notify={notify} />
             <SeasonPanel notify={notify} />
             <SitePanel notify={notify} />
             <ImportPanel notify={notify} onDone={loadProducts} />
