@@ -119,7 +119,7 @@ export default function PosApp() {
     api<{ authenticated: boolean; user: SessionUser | null }>("/admin/session")
       .then((data) => {
         if (data.user?.permissions.includes("visitante")) {
-          setLoginError("Tu usuario es de visitante: solo puede ver la tienda, no el caja.");
+          setLoginError("Tu usuario es de visitante: solo puede ver la tienda, ni la caja.");
           setSession("out");
           return;
         }
