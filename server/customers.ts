@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { customerSessions, customers, webOrderItems, webOrders, type CustomerRow, type WebOrderRow } from "../drizzle/schema";
-import { publicCatalog, requireAdmin } from "./admin";
+import { publicCatalog, requireAdmin, requirePerm } from "./admin";
 import { getDb } from "./db";
 import { sheetsToXlsx, type XlsxCell } from "./reports";
 
@@ -563,7 +563,7 @@ export function createCustomersRouter() {
     });
   }
 
-  router.get("/admin/customers", requireAdmin, async (_req, res) => {
+  router.get("/admin/customers", requirePerm("clientes"), async (_req, res) => {
     try {
       const list = await loadCustomers();
       if (!list) {
@@ -584,7 +584,7 @@ export function createCustomersRouter() {
     }
   });
 
-  router.get("/admin/customers/export.xlsx", requireAdmin, async (_req, res) => {
+  router.get("/admin/customers/export.xlsx", requirePerm("clientes"), async (_req, res) => {
     const list = await loadCustomers();
     if (!list) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -616,7 +616,7 @@ export function createCustomersRouter() {
     );
   });
 
-  router.delete("/admin/customers/:id", requireAdmin, async (req, res) => {
+  router.delete("/admin/customers/:id", requirePerm("clientes"), async (req, res) => {
     const id = Number(req.params.id);
     const db = await getDb();
     if (!db || !Number.isFinite(id)) {
@@ -634,7 +634,7 @@ export function createCustomersRouter() {
    * Para "me olvidé la contraseña": genera una contraseña temporal que el admin
    * le pasa al cliente (que después la cambia desde Mi cuenta). Se muestra una sola vez.
    */
-  router.post("/admin/customers/:id/reset-password", requireAdmin, async (req, res) => {
+  router.post("/admin/customers/:id/reset-password", requirePerm("clientes"), async (req, res) => {
     const id = Number(req.params.id);
     const db = await getDb();
     if (!db || !Number.isFinite(id)) {
@@ -649,7 +649,7 @@ export function createCustomersRouter() {
     res.json({ ok: true, password: temp });
   });
 
-  router.get("/admin/orders", requireAdmin, async (_req, res) => {
+  router.get("/admin/orders", requirePerm("clientes"), async (_req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -659,7 +659,7 @@ export function createCustomersRouter() {
     res.json({ orders: await ordersWithItems(rows), statuses: ORDER_STATUSES });
   });
 
-  router.put("/admin/orders/:id", requireAdmin, async (req, res) => {
+  router.put("/admin/orders/:id", requirePerm("clientes"), async (req, res) => {
     const id = Number(req.params.id);
     const db = await getDb();
     if (!db || !Number.isFinite(id)) {

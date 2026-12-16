@@ -16,6 +16,7 @@ import { api, categories, money, usd, type AdminProduct, type ExchangeRate } fro
 import ThemeSwitch from "../admin/ThemeSwitch";
 import { beep, CameraScanner, findByCode, looksLikeCode, useScannerKeys } from "../admin/scanner";
 import { AssignCodeDialog, CountView, PriceCheckView } from "./ScanViews";
+import { setCurrentUser, type Permission, type SessionUser } from "../admin/perm";
 
 type Session = "loading" | "out" | "in";
 type View = "vender" | "precio" | "conteo" | "ventas";
@@ -80,6 +81,7 @@ export default function PosApp() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [view, setView] = useState<View>("vender");
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [rate, setRate] = useState(0);
   const [query, setQuery] = useState("");
@@ -113,10 +115,21 @@ export default function PosApp() {
     }
   }, [notify]);
 
-  useEffect(() => {
-    api<{ authenticated: boolean }>("/admin/session")
-      .then((data) => setSession(data.authenticated ? "in" : "out"))
+  const loadSession = useCallback(() => {
+    api<{ authenticated: boolean; user: SessionUser | null }>("/admin/session")
+      .then((data) => {
+        setCurrentUser(data.user);
+        setUser(data.user);
+        if (data.user && !data.user.permissions.includes("caja")) {
+          setView(data.user.permissions.includes("conteo") ? "conteo" : "precio");
+        }
+        setSession(data.authenticated ? "in" : "out");
+      })
       .catch(() => setSession("out"));
+  }, []);
+
+  useEffect(() => {
+    loadSession();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/pos-sw.js", { scope: "/pos" }).catch(() => undefined);
     }
@@ -132,7 +145,7 @@ export default function PosApp() {
     try {
       await api("/admin/login", { method: "POST", body: JSON.stringify({ username, password }) });
       setPassword("");
-      setSession("in");
+      loadSession();
     } catch (error) {
       setLoginError((error as Error).message);
     }
@@ -515,12 +528,14 @@ export default function PosApp() {
             <div className="flex rounded-lg border border-line p-0.5">
               {(
                 [
-                  ["vender", "Vender"],
-                  ["precio", "Precio"],
-                  ["conteo", "Conteo"],
-                  ["ventas", "Ventas"],
-                ] as [View, string][]
-              ).map(([value, label]) => (
+                  ["vender", "Vender", "caja"],
+                  ["precio", "Precio", null],
+                  ["conteo", "Conteo", "conteo"],
+                  ["ventas", "Ventas", "ventas"],
+                ] as [View, string, Permission | null][]
+              )
+                .filter(([, , perm]) => !perm || user?.permissions.includes(perm))
+                .map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
@@ -546,6 +561,10 @@ export default function PosApp() {
           notify={notify}
           onAssigned={replaceProduct}
           onSell={(product) => {
+            if (!user?.permissions.includes("caja")) {
+              notify("Tu usuario no tiene permiso para vender", true);
+              return;
+            }
             addProduct(product);
             setView("vender");
           }}

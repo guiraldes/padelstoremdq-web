@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { products, stockAlerts } from "../drizzle/schema";
-import { requireAdmin } from "./admin";
+import { requireAdmin, requirePerm } from "./admin";
 import { getDb } from "./db";
 import { sheetsToXlsx, type XlsxCell } from "./reports";
 
@@ -156,7 +156,7 @@ export function createStockAlertsRouter() {
     return { alerts, products: products_, summary };
   }
 
-  router.get("/admin/stock-alerts", requireAdmin, async (_req, res) => {
+  router.get("/admin/stock-alerts", requirePerm("interesados"), async (_req, res) => {
     try {
       const data = await loadAlerts();
       if (!data) {
@@ -171,7 +171,7 @@ export function createStockAlertsRouter() {
   });
 
   /** Marca avisos como avisados (o los vuelve a pendiente). Body: { ids: number[], status }. */
-  router.post("/admin/stock-alerts/status", requireAdmin, async (req, res) => {
+  router.post("/admin/stock-alerts/status", requirePerm("interesados"), async (req, res) => {
     const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter((n: number) => Number.isFinite(n) && n > 0).slice(0, 2000);
     const status = req.body?.status === "pendiente" ? "pendiente" : "avisado";
     const db = await getDb();
@@ -186,7 +186,7 @@ export function createStockAlertsRouter() {
     res.json({ ok: true, updated: ids.length });
   });
 
-  router.delete("/admin/stock-alerts/:id", requireAdmin, async (req, res) => {
+  router.delete("/admin/stock-alerts/:id", requirePerm("interesados"), async (req, res) => {
     const id = Number(req.params.id);
     const db = await getDb();
     if (!db || !Number.isFinite(id)) {
@@ -197,7 +197,7 @@ export function createStockAlertsRouter() {
     res.json({ ok: true });
   });
 
-  router.get("/admin/stock-alerts/export.xlsx", requireAdmin, async (_req, res) => {
+  router.get("/admin/stock-alerts/export.xlsx", requirePerm("interesados"), async (_req, res) => {
     const data = await loadAlerts();
     if (!data) {
       res.status(503).json({ error: "Base de datos no disponible" });

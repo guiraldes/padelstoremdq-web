@@ -19,7 +19,7 @@ export function installComingSoon(app: Express) {
     if (/\.[a-z0-9]{2,5}$/i.test(path) && !/\.html?$/i.test(path)) return next();
     try {
       const launch = await readLaunch();
-      if (!launch.enabled || isAdminRequest(req)) return next();
+      if (!launch.enabled || (await isAdminRequest(req))) return next();
       res
         .status(200)
         .set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" })

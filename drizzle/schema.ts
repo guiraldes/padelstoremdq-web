@@ -263,3 +263,15 @@ export const webOrderItems = mysqlTable("web_order_items", {
   qty: int("qty").notNull(),
   unitPrice: int("unitPrice").notNull(),
 });
+
+/** Usuarios del panel y la caja, con permisos por tarea. El dueño (ADMIN_USER) no está acá. */
+export const staffUsers = mysqlTable("staff_users", {
+  id: int("id").autoincrement().primaryKey(),
+  username: varchar("username", { length: 60 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull(),
+  passwordHash: varchar("passwordHash", { length: 200 }).notNull(),
+  permissions: json("permissions").$type<string[]>(),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  lastLoginAt: timestamp("lastLoginAt"),
+});

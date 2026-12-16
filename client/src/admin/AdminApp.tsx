@@ -3,6 +3,8 @@ import { ArrowUpRight, Boxes, CircleDollarSign, ExternalLink, LogOut } from "luc
 import { api, type AdminProduct, type ExchangeRate } from "./api";
 import ProductEditor from "./ProductEditor";
 import ProductsPanel from "./ProductsPanel";
+import UsersPanel from "./UsersPanel";
+import { can, setCurrentUser, type Permission, type SessionUser } from "./perm";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
 import SeasonPanel from "./SeasonPanel";
@@ -13,7 +15,7 @@ import WebOrdersPanel from "./WebOrdersPanel";
 import ImportPanel from "./ImportPanel";
 import ThemeSwitch from "./ThemeSwitch";
 
-type Tab = "productos" | "pedidos" | "clientes" | "informes" | "interesados" | "sitio";
+type Tab = "productos" | "pedidos" | "clientes" | "informes" | "interesados" | "sitio" | "usuarios";
 
 type Session = "loading" | "out" | "in";
 
@@ -36,6 +38,18 @@ export default function AdminApp() {
     window.setTimeout(() => setToast(null), 3200);
   }, []);
 
+  const [user, setUser] = useState<SessionUser | null>(null);
+
+  const loadSession = useCallback(() => {
+    api<{ authenticated: boolean; user: SessionUser | null }>("/admin/session")
+      .then((data) => {
+        setCurrentUser(data.user);
+        setUser(data.user);
+        setSession(data.authenticated ? "in" : "out");
+      })
+      .catch(() => setSession("out"));
+  }, []);
+
   const loadProducts = useCallback(async () => {
     try {
       const data = await api<{ products: AdminProduct[]; exchangeRate: ExchangeRate }>("/admin/products");
@@ -47,10 +61,8 @@ export default function AdminApp() {
   }, [notify]);
 
   useEffect(() => {
-    api<{ authenticated: boolean }>("/admin/session")
-      .then((data) => setSession(data.authenticated ? "in" : "out"))
-      .catch(() => setSession("out"));
-  }, []);
+    loadSession();
+  }, [loadSession]);
 
   useEffect(() => {
     if (session === "in") void loadProducts();
@@ -62,7 +74,7 @@ export default function AdminApp() {
     try {
       await api("/admin/login", { method: "POST", body: JSON.stringify({ username, password }) });
       setPassword("");
-      setSession("in");
+      loadSession();
     } catch (error) {
       setLoginError((error as Error).message);
     }
@@ -71,8 +83,23 @@ export default function AdminApp() {
   const logout = async () => {
     await api("/admin/logout", { method: "POST" }).catch(() => undefined);
     setSession("out");
+    setCurrentUser(null);
+    setUser(null);
     setProducts([]);
   };
+
+  const allTabs: [Tab, string, Permission | null][] = [
+    ["productos", "Productos", null],
+    ["pedidos", "Pedidos web", "clientes"],
+    ["clientes", "Clientes", "clientes"],
+    ["informes", "Informes", "ventas"],
+    ["interesados", "Interesados", "interesados"],
+    ["sitio", "Sitio", "sitio"],
+    ["usuarios", "Usuarios", "usuarios"],
+  ];
+  const visibleTabs = allTabs
+    .filter(([, , perm]) => !perm || user?.permissions.includes(perm))
+    .map(([value, label]) => [value, label] as [Tab, string]);
 
   if (session === "loading") {
     return (
@@ -152,22 +179,19 @@ export default function AdminApp() {
             <a href="/" target="_blank" rel="noreferrer" className="btn btn-ghost">
               <ExternalLink size={14} /> Ver tienda
             </a>
+            {user ? (
+              <span className="hidden text-xs text-paper/50 sm:inline">
+                {user.name}
+                {user.owner ? " · dueño" : ""}
+              </span>
+            ) : null}
             <button type="button" className="btn btn-ghost" onClick={() => void logout()}>
               <LogOut size={14} /> Salir
             </button>
           </div>
         </div>
         <nav className="mx-auto flex max-w-[1500px] gap-1 overflow-x-auto px-5">
-          {(
-            [
-              ["productos", "Productos"],
-              ["pedidos", "Pedidos web"],
-              ["clientes", "Clientes"],
-              ["informes", "Informes"],
-              ["interesados", "Interesados"],
-              ["sitio", "Sitio"],
-            ] as [Tab, string][]
-          ).map(([value, label]) => (
+          {visibleTabs.map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -183,16 +207,17 @@ export default function AdminApp() {
       </header>
 
       <main className="mx-auto max-w-[1500px] px-5 pt-8">
-        {tab === "informes" ? <ReportsPanel products={products} /> : null}
-        {tab === "interesados" ? <StockAlertsPanel notify={notify} /> : null}
-        {tab === "pedidos" ? <WebOrdersPanel notify={notify} /> : null}
-        {tab === "clientes" ? <CustomersPanel notify={notify} /> : null}
-        {tab === "sitio" ? (
+        {tab === "usuarios" && can("usuarios") ? <UsersPanel notify={notify} /> : null}
+        {tab === "informes" && can("ventas") ? <ReportsPanel products={products} /> : null}
+        {tab === "interesados" && can("interesados") ? <StockAlertsPanel notify={notify} /> : null}
+        {tab === "pedidos" && can("clientes") ? <WebOrdersPanel notify={notify} /> : null}
+        {tab === "clientes" && can("clientes") ? <CustomersPanel notify={notify} /> : null}
+        {tab === "sitio" && can("sitio") ? (
           <>
             <LaunchPanel notify={notify} />
             <SeasonPanel notify={notify} />
             <SitePanel notify={notify} />
-            <ImportPanel notify={notify} onDone={loadProducts} />
+            {can("productos_editar") ? <ImportPanel notify={notify} onDone={loadProducts} /> : null}
           </>
         ) : null}
         {tab === "productos" ? (

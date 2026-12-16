@@ -58,6 +58,9 @@ export async function ensureSchema() {
       "CREATE TABLE IF NOT EXISTS `stock_alerts` (`id` int NOT NULL AUTO_INCREMENT, `productId` int NOT NULL, `productName` varchar(200) NOT NULL, `brand` varchar(80) DEFAULT NULL, `variant` varchar(80) DEFAULT NULL, `firstName` varchar(80) NOT NULL, `lastName` varchar(80) NOT NULL, `email` varchar(160) NOT NULL, `phone` varchar(40) NOT NULL, `status` varchar(12) NOT NULL DEFAULT 'pendiente', `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `notifiedAt` timestamp NULL DEFAULT NULL, PRIMARY KEY (`id`), KEY `stock_alerts_productId` (`productId`), KEY `stock_alerts_status` (`status`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
     await conn.query(
+      "CREATE TABLE IF NOT EXISTS `staff_users` (`id` int NOT NULL AUTO_INCREMENT, `username` varchar(60) NOT NULL, `name` varchar(120) NOT NULL, `passwordHash` varchar(200) NOT NULL, `permissions` json DEFAULT NULL, `active` tinyint(1) NOT NULL DEFAULT 1, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `lastLoginAt` timestamp NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `staff_users_username` (`username`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    );
+    await conn.query(
       "CREATE TABLE IF NOT EXISTS `stock_counts` (`id` int NOT NULL AUTO_INCREMENT, `name` varchar(120) NOT NULL, `category` varchar(40) DEFAULT NULL, `status` varchar(12) NOT NULL DEFAULT 'abierto', `applied` tinyint(1) NOT NULL DEFAULT 0, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, `closedAt` timestamp NULL DEFAULT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
     await conn.query(

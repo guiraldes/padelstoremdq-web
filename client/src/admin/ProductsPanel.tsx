@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { hasTag, subcategories, type CategorySlug } from "@/data/products";
+import { can } from "./perm";
 import { findByCode, internalCode, printLabels, useScannerKeys } from "./scanner";
 import { api, categories, marginOf, money, percent, usd, type AdminProduct } from "./api";
 
@@ -72,6 +73,11 @@ function allTagsOf(category: string) {
 }
 
 export default function ProductsPanel({ products, setProducts, exchangeRate, notify, reload, onEdit }: Props) {
+  const editable = can("productos_editar");
+  const showCost = can("costos");
+  const edit = (product: AdminProduct | null) => {
+    if (editable) onEdit(product);
+  };
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("todas");
   const [sub, setSub] = useState<string | null>(null); // tag, "__none" (sin clasificar) o null
@@ -232,7 +238,10 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
   // Pistola lectora en el panel: abre el producto escaneado (o lo busca).
   useScannerKeys((code) => {
     const hit = findByCode(products, code);
-    if (hit) onEdit(hit);
+    if (hit) {
+      if (editable) onEdit(hit);
+      else setQuery(hit.name);
+    }
     else {
       setQuery(code);
       notify(`Código ${code} sin asignar: buscalo y cargalo en el producto`, true);
@@ -251,6 +260,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
     });
 
   const changeStock = async (product: AdminProduct, delta: number) => {
+    if (!editable) return;
     const stock = Math.max(0, product.stock + delta);
     setProducts((prev) => prev.map((item) => (item.id === product.id ? { ...item, stock } : item)));
     try {
@@ -262,6 +272,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
   };
 
   const toggleActive = async (product: AdminProduct) => {
+    if (!editable) return;
     setProducts((prev) => prev.map((item) => (item.id === product.id ? { ...item, active: !item.active } : item)));
     try {
       await api(`/admin/products/${product.id}`, { method: "PUT", body: JSON.stringify({ active: !product.active }) });
@@ -272,6 +283,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
   };
 
   const remove = async (product: AdminProduct) => {
+    if (!editable) return;
     if (!window.confirm(`¿Borrar "${product.name}"?\n\nSe elimina con sus fotos y no se puede deshacer. Para sacarla un tiempo usá "Oculto".`)) return;
     try {
       await api(`/admin/products/${product.id}`, { method: "DELETE" });
@@ -431,7 +443,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
 
         <div className="card mt-3 p-3">
           <p className="mb-2 px-1 text-[0.62rem] uppercase tracking-[0.2em] text-paper/40">Revisar</p>
-          {FLAGS.map(([flag, label]) => {
+          {FLAGS.filter(([flag]) => showCost || (flag !== "sin-costo" && flag !== "margen-bajo")).map(([flag, label]) => {
             const on = flags.has(flag);
             return (
               <label key={flag} className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-[0.8rem] text-paper/75 hover:text-paper">
@@ -487,7 +499,9 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
               sub: summary.markup !== null ? `${percent(summary.markup)} sobre el costo` : "Cargá costos para verla",
               tone: "emerald",
             },
-          ].map((card) => (
+          ]
+            .filter((card) => showCost || (!card.label.includes("costo") && card.label !== "Ganancia potencial"))
+            .map((card) => (
             <div key={card.label} className="card flex items-start gap-3 p-4">
               <span
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
@@ -504,7 +518,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
             </div>
           ))}
         </div>
-        <p className="mt-2 text-[0.7rem] text-paper/35">
+        <p className="mt-2 text-[0.7rem] text-paper/35" hidden={!showCost}>
           Los totales son de lo que estás viendo{summary.isSelection ? " (selección)" : ""}: costo × stock y precio × stock.
           La ganancia solo cuenta productos con costo cargado.
         </p>
@@ -545,7 +559,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
             <option value="precio-asc">Precio menor</option>
             <option value="precio-desc">Precio mayor</option>
             <option value="stock">Más stock</option>
-            <option value="margen">Menor margen</option>
+            {showCost ? <option value="margen">Menor margen</option> : null}
           </select>
           <div className="flex rounded-lg border border-line bg-panel-2 p-0.5">
             {(
@@ -565,9 +579,11 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-gold" onClick={() => onEdit(null)}>
+{editable ? (
+          <button type="button" className="btn btn-gold" onClick={() => edit(null)}>
             <Plus size={15} /> Nuevo
           </button>
+) : null}
         </div>
 
         {/* Ruta + marcas */}
@@ -671,6 +687,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
               <thead>
                 <tr>
                   <th className="w-8">
+{editable ? (
                     <input
                       type="checkbox"
                       aria-label="Seleccionar visibles"
@@ -684,13 +701,14 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                         })
                       }
                     />
+) : null}
                   </th>
                   <th>Producto</th>
-                  <th>Costo</th>
+                  {showCost ? <th>Costo</th> : null}
                   <th>Precio</th>
-                  <th>% s/costo</th>
+                  {showCost ? <th>% s/costo</th> : null}
                   <th>Stock</th>
-                  <th>Inv. a costo</th>
+                  {showCost ? <th>Inv. a costo</th> : null}
                   <th>Estado</th>
                   <th className="text-right">Acciones</th>
                 </tr>
@@ -699,10 +717,10 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                 {visible.map((product) => (
                   <tr key={product.id} className={selected.has(product.id) ? "bg-gold/5" : undefined}>
                     <td>
-                      <input type="checkbox" checked={selected.has(product.id)} onChange={() => toggleSelect(product.id)} aria-label="Seleccionar" />
+                      {editable ? <input type="checkbox" checked={selected.has(product.id)} onChange={() => toggleSelect(product.id)} aria-label="Seleccionar" /> : null}
                     </td>
                     <td>
-                      <button type="button" onClick={() => onEdit(product)} className="flex items-center gap-3 text-left">
+                      <button type="button" onClick={() => edit(product)} className="flex items-center gap-3 text-left">
                         <div className="thumb h-12 w-12 shrink-0">
                           {product.images[0] ? (
                             <img src={product.images[0].url} alt="" loading="lazy" className="h-full w-full object-contain" />
@@ -718,7 +736,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                         </div>
                       </button>
                     </td>
-                    <td className="whitespace-nowrap text-paper/60">{product.costUsd ? usd(product.costUsd) : "—"}</td>
+                    {showCost ? <td className="whitespace-nowrap text-paper/60">{product.costUsd ? usd(product.costUsd) : "—"}</td> : null}
                     <td className="whitespace-nowrap text-paper/80">
                       {product.priceOnRequest || !product.priceUsd ? (
                         <span className="text-paper/40">Por consulta</span>
@@ -732,41 +750,45 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                         </>
                       )}
                     </td>
-                    <td className="whitespace-nowrap">{marginBadge(product)}</td>
+                    {showCost ? <td className="whitespace-nowrap">{marginBadge(product)}</td> : null}
                     <td>
                       <div className="flex items-center gap-1.5">
-                        <button type="button" onClick={() => void changeStock(product, -1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Restar stock">
+                        {editable ? (<button type="button" onClick={() => void changeStock(product, -1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Restar stock">
                           <Minus size={12} />
-                        </button>
+                        </button>) : null}
                         <span className={`w-7 text-center text-sm font-semibold ${product.stock > 0 ? "text-paper" : "text-red-300"}`}>{product.stock}</span>
-                        <button type="button" onClick={() => void changeStock(product, 1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Sumar stock">
+                        {editable ? (<button type="button" onClick={() => void changeStock(product, 1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Sumar stock">
                           <Plus size={12} />
-                        </button>
+                        </button>) : null}
                       </div>
                     </td>
+{showCost ? (
                     <td className="whitespace-nowrap text-xs text-paper/55">
                       {product.costUsd && product.stock > 0 ? usd(product.costUsd * product.stock) : "—"}
                     </td>
+) : null}
                     <td>
-                      <button type="button" onClick={() => void toggleActive(product)} className={`pill ${product.active ? "pill-on" : "pill-muted"}`}>
+                      <button type="button" disabled={!editable} onClick={() => void toggleActive(product)} className={`pill ${product.active ? "pill-on" : "pill-muted"}`}>
                         {product.active ? "Visible" : "Oculto"}
                       </button>
                     </td>
                     <td>
+{editable ? (
                       <div className="flex justify-end gap-1.5">
-                        <button type="button" className="btn btn-ghost px-2.5 py-1.5" onClick={() => onEdit(product)} aria-label="Editar">
+                        <button type="button" className="btn btn-ghost px-2.5 py-1.5" onClick={() => edit(product)} aria-label="Editar">
                           <Pencil size={14} />
                         </button>
                         <button type="button" className="btn btn-danger px-2.5 py-1.5" onClick={() => void remove(product)} aria-label="Borrar">
                           <Trash2 size={14} />
                         </button>
                       </div>
+) : null}
                     </td>
                   </tr>
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-sm text-paper/45">
+                    <td colSpan={showCost ? 9 : 6} className="py-10 text-center text-sm text-paper/45">
                       No hay productos que coincidan con el filtro.
                     </td>
                   </tr>
@@ -781,6 +803,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                 key={product.id}
                 className={`card group relative flex flex-col overflow-hidden p-3 ${selected.has(product.id) ? "ring-2 ring-gold" : ""} ${product.active ? "" : "opacity-60"}`}
               >
+{editable ? (
                 <input
                   type="checkbox"
                   checked={selected.has(product.id)}
@@ -788,10 +811,11 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                   aria-label="Seleccionar"
                   className="absolute left-3 top-3 z-10 h-4 w-4"
                 />
+) : null}
                 {product.promoPct ? (
                   <span className="absolute right-3 top-3 z-10 rounded-full bg-[#c8372d] px-2 py-0.5 text-[0.65rem] font-bold text-white">−{product.promoPct}%</span>
                 ) : null}
-                <button type="button" onClick={() => onEdit(product)} className="thumb aspect-square w-full">
+                <button type="button" onClick={() => edit(product)} className="thumb aspect-square w-full">
                   {product.images[0] ? (
                     <img src={product.images[0].url} alt="" loading="lazy" className="h-full w-full object-contain transition-transform group-hover:scale-105" />
                   ) : (
@@ -799,7 +823,7 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                   )}
                 </button>
                 <p className="mt-2 text-[0.65rem] uppercase tracking-[0.14em] text-paper/40">{product.brand}</p>
-                <button type="button" onClick={() => onEdit(product)} className="line-clamp-2 text-left text-sm font-medium leading-snug text-paper hover:text-gold">
+                <button type="button" onClick={() => edit(product)} className="line-clamp-2 text-left text-sm font-medium leading-snug text-paper hover:text-gold">
                   {product.shortName}
                 </button>
                 <div className="mt-auto pt-2">
@@ -808,29 +832,33 @@ export default function ProductsPanel({ products, setProducts, exchangeRate, not
                       <p className="text-sm font-semibold text-paper">
                         {product.priceOnRequest || !product.priceUsd ? <span className="text-paper/40">Por consulta</span> : money(product.price)}
                       </p>
-                      <p className="text-[0.7rem] text-paper/45">
-                        Costo {product.costUsd ? usd(product.costUsd) : "—"} · {marginBadge(product)}
-                      </p>
+                      {showCost ? (
+                        <p className="text-[0.7rem] text-paper/45">
+                          Costo {product.costUsd ? usd(product.costUsd) : "—"} · {marginBadge(product)}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <div className="mt-2 flex items-center justify-between">
                     <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => void changeStock(product, -1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Restar stock">
+                      {editable ? (<button type="button" onClick={() => void changeStock(product, -1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Restar stock">
                         <Minus size={11} />
-                      </button>
+                      </button>) : null}
                       <span className={`w-7 text-center text-sm font-semibold ${product.stock > 0 ? "text-paper" : "text-red-300"}`}>{product.stock}</span>
-                      <button type="button" onClick={() => void changeStock(product, 1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Sumar stock">
+                      {editable ? (<button type="button" onClick={() => void changeStock(product, 1)} className="rounded-md border border-line p-1 text-paper/60 hover:text-paper" aria-label="Sumar stock">
                         <Plus size={11} />
-                      </button>
+                      </button>) : null}
                     </div>
+{editable ? (
                     <div className="flex gap-1">
                       <button type="button" onClick={() => void toggleActive(product)} className="rounded-md border border-line p-1.5 text-paper/60 hover:text-paper" aria-label={product.active ? "Ocultar" : "Mostrar"}>
                         {product.active ? <Eye size={13} /> : <EyeOff size={13} />}
                       </button>
-                      <button type="button" onClick={() => onEdit(product)} className="rounded-md border border-line p-1.5 text-paper/60 hover:text-gold" aria-label="Editar">
+                      <button type="button" onClick={() => edit(product)} className="rounded-md border border-line p-1.5 text-paper/60 hover:text-gold" aria-label="Editar">
                         <Pencil size={13} />
                       </button>
                     </div>
+) : null}
                   </div>
                 </div>
               </div>

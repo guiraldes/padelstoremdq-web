@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { products, stockCountItems, stockCounts } from "../drizzle/schema";
-import { requireAdmin } from "./admin";
+import { can, requireAdmin, requirePerm } from "./admin";
 import { getDb } from "./db";
 import { sheetsToXlsx, type XlsxCell } from "./reports";
 
@@ -79,7 +79,7 @@ async function missingOf(countId: number, category: string | null) {
 export function createStockCountsRouter() {
   const router = Router();
 
-  router.get("/pos/counts", requireAdmin, async (_req, res) => {
+  router.get("/pos/counts", requirePerm("conteo"), async (_req, res) => {
     const db = await getDb();
     if (!db) return void res.status(503).json({ error: "Base de datos no disponible" });
     const counts = await db.select().from(stockCounts).orderBy(desc(stockCounts.id)).limit(50);
@@ -94,7 +94,7 @@ export function createStockCountsRouter() {
     });
   });
 
-  router.post("/pos/counts", requireAdmin, async (req, res) => {
+  router.post("/pos/counts", requirePerm("conteo"), async (req, res) => {
     const db = await getDb();
     if (!db) return void res.status(503).json({ error: "Base de datos no disponible" });
     const category = String(req.body?.category ?? "").trim() || null;
@@ -105,15 +105,16 @@ export function createStockCountsRouter() {
     res.json({ ok: true, id: (result as { insertId: number }).insertId });
   });
 
-  router.get("/pos/counts/:id", requireAdmin, async (req, res) => {
+  router.get("/pos/counts/:id", requirePerm("conteo"), async (req, res) => {
     const data = await loadCount(Number(req.params.id));
     if (!data) return void res.status(404).json({ error: "Conteo inexistente" });
+    if (!can(req, "costos")) data.items.forEach((item) => (item.costUsd = null));
     const missing = await missingOf(data.count.id, data.count.category);
     res.json({ ...data, missing: missing.map((m) => ({ productId: m.id, name: m.name, brand: m.brand, expected: m.stock })) });
   });
 
   /** Suma (delta) o fija (set) la cantidad contada de un producto. */
-  router.post("/pos/counts/:id/items", requireAdmin, async (req, res) => {
+  router.post("/pos/counts/:id/items", requirePerm("conteo"), async (req, res) => {
     const db = await getDb();
     if (!db) return void res.status(503).json({ error: "Base de datos no disponible" });
     const countId = Number(req.params.id);
@@ -146,7 +147,7 @@ export function createStockCountsRouter() {
    * Cierra el conteo. apply=true fija el stock de lo contado; zeroMissing=true además
    * pone en 0 los productos del alcance que no se escanearon.
    */
-  router.post("/pos/counts/:id/close", requireAdmin, async (req, res) => {
+  router.post("/pos/counts/:id/close", requirePerm("conteo"), async (req, res) => {
     const db = await getDb();
     if (!db) return void res.status(503).json({ error: "Base de datos no disponible" });
     const id = Number(req.params.id);
@@ -171,7 +172,7 @@ export function createStockCountsRouter() {
     res.json({ ok: true, products: data.items.length + missing.length });
   });
 
-  router.delete("/pos/counts/:id", requireAdmin, async (req, res) => {
+  router.delete("/pos/counts/:id", requirePerm("conteo"), async (req, res) => {
     const db = await getDb();
     if (!db) return void res.status(503).json({ error: "Base de datos no disponible" });
     const id = Number(req.params.id);
@@ -180,9 +181,11 @@ export function createStockCountsRouter() {
     res.json({ ok: true });
   });
 
-  router.get("/pos/counts/:id/export.xlsx", requireAdmin, async (req, res) => {
+  router.get("/pos/counts/:id/export.xlsx", requirePerm("conteo"), async (req, res) => {
     const data = await loadCount(Number(req.params.id));
     if (!data) return void res.status(404).json({ error: "Conteo inexistente" });
+    const showCost = can(req, "costos");
+    if (!showCost) data.items.forEach((item) => (item.costUsd = null));
     const missing = data.count.status === "abierto" ? await missingOf(data.count.id, data.count.category) : [];
     const rows = [
       ...data.items,
@@ -194,7 +197,7 @@ export function createStockCountsRouter() {
         counted: 0,
         expected: m.stock,
         diff: -m.stock,
-        costUsd: toNum(m.costUsd),
+        costUsd: showCost ? toNum(m.costUsd) : null,
       })),
     ].sort((a, b) => a.diff - b.diff || a.name.localeCompare(b.name, "es"));
     const h = (v: string): XlsxCell => ({ v, s: 1 });

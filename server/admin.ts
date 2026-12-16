@@ -3,6 +3,16 @@ import { Router, type Request, type Response } from "express";
 import crypto from "node:crypto";
 import { getDb } from "./db";
 import {
+  getStaffById,
+  getStaffByUsername,
+  passwordStamp,
+  PERMISSIONS,
+  toSessionUser,
+  verifyPassword,
+  type Permission,
+  type SessionUser,
+} from "./staffUsers";
+import {
   bucketEnabled,
   deleteStoredFiles,
   imageIdsOfProducts,
@@ -16,6 +26,7 @@ import {
   productImages,
   products,
   siteSettings,
+  staffUsers,
   saleItems,
   sales,
   type ProductColorVariant,
@@ -162,27 +173,51 @@ function adminPassword() {
   return process.env.NODE_ENV === "production" ? "" : "padelmdq-dev";
 }
 
-function sign(exp: number) {
+function sign(uid: number, exp: number, stamp: string) {
   return crypto
     .createHmac("sha256", adminPassword() || "unset")
-    .update(`admin:${exp}`)
+    .update(`admin:${uid}:${exp}:${stamp}`)
     .digest("base64url");
 }
 
-function makeToken() {
+function makeToken(uid = 0, stamp = "owner") {
   const exp = Date.now() + SESSION_MS;
-  return `${exp}.${sign(exp)}`;
+  return `${uid}.${exp}.${sign(uid, exp, stamp)}`;
 }
 
-function isValidToken(token: string | undefined) {
-  if (!token) return false;
-  const [rawExp, signature] = token.split(".");
+const OWNER = (): SessionUser => ({
+  id: 0,
+  username: adminUser(),
+  name: "Dueño",
+  owner: true,
+  permissions: [...PERMISSIONS],
+});
+
+/** Usuario de la sesión (dueño o empleado activo), o null. */
+export async function sessionUser(req: Request): Promise<SessionUser | null> {
+  const token = readCookie(req, COOKIE);
+  if (!token) return null;
+  const [rawUid, rawExp, signature] = token.split(".");
+  const uid = Number(rawUid);
   const exp = Number(rawExp);
-  if (!Number.isFinite(exp) || exp < Date.now() || !signature) return false;
-  const expected = sign(exp);
-  if (signature.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  if (!Number.isInteger(uid) || uid < 0 || !Number.isFinite(exp) || exp < Date.now() || !signature) return null;
+  let user: SessionUser;
+  let stamp = "owner";
+  if (uid === 0) user = OWNER();
+  else {
+    const row = await getStaffById(uid);
+    if (!row || !row.active) return null;
+    stamp = passwordStamp(row);
+    user = toSessionUser(row);
+  }
+  const expected = sign(uid, exp, stamp);
+  if (signature.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  return user;
 }
+
+export const userOf = (req: Request) => (req as unknown as { psmUser?: SessionUser }).psmUser ?? null;
+export const can = (req: Request, perm: Permission) => Boolean(userOf(req)?.permissions.includes(perm));
 
 function readCookie(req: Request, name: string) {
   const header = req.headers.cookie;
@@ -211,8 +246,8 @@ function setSessionCookie(req: Request, res: Response, value: string, maxAgeMs: 
 }
 
 /** ¿La petición viene de un administrador con sesión iniciada? */
-export function isAdminRequest(req: Request) {
-  return isValidToken(readCookie(req, COOKIE));
+export async function isAdminRequest(req: Request) {
+  return Boolean(await sessionUser(req));
 }
 
 /** Modo construcción: el público ve la pantalla de "Nos estamos renovando"; los administradores, el sitio. */
@@ -243,12 +278,29 @@ export async function readLaunch(fresh = false): Promise<LaunchSettings> {
   return value;
 }
 
+/** Cualquier usuario con sesión (dueño o empleado). */
 export function requireAdmin(req: Request, res: Response, next: () => void) {
-  if (!isValidToken(readCookie(req, COOKIE))) {
-    res.status(401).json({ error: "No autorizado" });
-    return;
-  }
-  next();
+  void sessionUser(req).then((user) => {
+    if (!user) {
+      res.status(401).json({ error: "No autorizado" });
+      return;
+    }
+    (req as unknown as { psmUser: SessionUser }).psmUser = user;
+    next();
+  }, () => res.status(500).json({ error: "Error de sesión" }));
+}
+
+/** Requiere sesión y al menos uno de los permisos. */
+export function requirePerm(...perms: Permission[]) {
+  return (req: Request, res: Response, next: () => void) =>
+    requireAdmin(req, res, () => {
+      const user = userOf(req);
+      if (!user || !perms.some((p) => user.permissions.includes(p))) {
+        res.status(403).json({ error: "Tu usuario no tiene permiso para esto" });
+        return;
+      }
+      next();
+    });
 }
 
 const attempts = new Map<string, { count: number; until: number }>();
@@ -721,7 +773,7 @@ export function createAdminRouter() {
       .send(buffer);
   });
 
-  router.post("/admin/login", (req, res) => {
+  router.post("/admin/login", async (req, res) => {
     const ip = req.ip ?? "unknown";
     if (rateLimited(ip)) {
       res.status(429).json({ error: "Demasiados intentos. Probá de nuevo en 15 minutos." });
@@ -732,16 +784,31 @@ export function createAdminRouter() {
       res.status(500).json({ error: "Falta configurar la contraseña de administrador." });
       return;
     }
-    const userOk = safeEqual(String(req.body?.username ?? "").trim().toLowerCase(), adminUser().toLowerCase());
-    const passOk = safeEqual(String(req.body?.password ?? ""), expected);
-    if (!userOk || !passOk) {
-      registerFailure(ip);
-      res.status(401).json({ error: "Usuario o contraseña incorrectos" });
+    const username = String(req.body?.username ?? "").trim().toLowerCase();
+    const password = String(req.body?.password ?? "");
+    // dueño (variables de entorno)
+    if (safeEqual(username, adminUser().toLowerCase()) && safeEqual(password, expected)) {
+      attempts.delete(ip);
+      setSessionCookie(req, res, makeToken(0, "owner"), SESSION_MS);
+      res.json({ ok: true });
       return;
     }
-    attempts.delete(ip);
-    setSessionCookie(req, res, makeToken(), SESSION_MS);
-    res.json({ ok: true });
+    // empleados
+    try {
+      const row = username ? await getStaffByUsername(username) : null;
+      if (row && row.active && verifyPassword(password, row.passwordHash)) {
+        attempts.delete(ip);
+        const db = await getDb();
+        await db?.update(staffUsers).set({ lastLoginAt: new Date() }).where(eq(staffUsers.id, row.id));
+        setSessionCookie(req, res, makeToken(row.id, passwordStamp(row)), SESSION_MS);
+        res.json({ ok: true });
+        return;
+      }
+    } catch (error) {
+      console.error("[login]", error);
+    }
+    registerFailure(ip);
+    res.status(401).json({ error: "Usuario o contraseña incorrectos" });
   });
 
   router.post("/admin/logout", (req, res) => {
@@ -749,11 +816,13 @@ export function createAdminRouter() {
     res.json({ ok: true });
   });
 
-  router.get("/admin/session", (req, res) => {
-    res.json({ authenticated: isValidToken(readCookie(req, COOKIE)) });
+  router.get("/admin/session", async (req, res) => {
+    const user = await sessionUser(req);
+    res.json({ authenticated: Boolean(user), user });
   });
 
-  router.get("/admin/products", requireAdmin, async (_req, res) => {
+  router.get("/admin/products", requireAdmin, async (req, res) => {
+    const showCost = can(req, "costos");
     const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -783,13 +852,14 @@ export function createAdminRouter() {
         ...row,
         price: resolveDynamicArsPrice(row, exchangeRate.rate),
         priceUsd: toPositiveDecimal(row.priceUsd),
-        costUsd: toPositiveDecimal(row.costUsd),
+        costUsd: showCost ? toPositiveDecimal(row.costUsd) : null,
         images: byProduct.get(row.id) ?? [],
       })),
     });
   });
 
-  router.post("/admin/products", requireAdmin, async (req, res) => {
+  router.post("/admin/products", requirePerm("productos_editar"), async (req, res) => {
+    if (!can(req, "costos") && req.body && typeof req.body === "object") delete req.body.costUsd;
     const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -826,7 +896,7 @@ export function createAdminRouter() {
    * Body: { ids: number[], action: "show"|"hide"|"promo"|"markup"|"stock"|"cost"|"delete", value?: number }
    * - markup: precio USD = costo × (1 + value/100), solo en los que tienen costo.
    */
-  router.post("/admin/products/bulk", requireAdmin, async (req, res) => {
+  router.post("/admin/products/bulk", requirePerm("productos_editar"), async (req, res) => {
     const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -897,6 +967,18 @@ export function createAdminRouter() {
   });
 
   router.put("/admin/products/:id", requireAdmin, async (req, res) => {
+    // Sin "productos_editar" solo se puede asignar un código de barras (caja / conteo).
+    if (!can(req, "productos_editar")) {
+      const keys = Object.keys(req.body ?? {});
+      const onlyBarcodes = keys.length === 1 && keys[0] === "barcodes";
+      if (!onlyBarcodes || !(can(req, "caja") || can(req, "conteo"))) {
+        res.status(403).json({ error: "Tu usuario no tiene permiso para editar productos" });
+        return;
+      }
+    }
+    if (!can(req, "costos") && req.body && typeof req.body === "object") {
+      delete req.body.costUsd;
+    }
     const [db, exchangeRate] = await Promise.all([getDb(), getOfficialUsdRate()]);
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -948,7 +1030,7 @@ export function createAdminRouter() {
     }
   });
 
-  router.delete("/admin/products/:id", requireAdmin, async (req, res) => {
+  router.delete("/admin/products/:id", requirePerm("productos_editar"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -966,7 +1048,7 @@ export function createAdminRouter() {
     }
   });
 
-  router.post("/admin/products/:id/images", requireAdmin, async (req, res) => {
+  router.post("/admin/products/:id/images", requirePerm("productos_editar"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -1024,7 +1106,7 @@ export function createAdminRouter() {
     res.json({ ok: true });
   });
 
-  router.delete("/admin/images/:id", requireAdmin, async (req, res) => {
+  router.delete("/admin/images/:id", requirePerm("productos_editar"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -1049,11 +1131,11 @@ export function createAdminRouter() {
     res.json({ ticker: await readTicker(), season: { ...season, activeNow: seasonActive(season) } });
   });
 
-  router.get("/admin/settings/launch", requireAdmin, async (_req, res) => {
+  router.get("/admin/settings/launch", requirePerm("sitio"), async (_req, res) => {
     res.json({ launch: await readLaunch(true) });
   });
 
-  router.put("/admin/settings/launch", requireAdmin, async (req, res) => {
+  router.put("/admin/settings/launch", requirePerm("sitio"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -1069,7 +1151,7 @@ export function createAdminRouter() {
     }
   });
 
-  router.put("/admin/settings/season", requireAdmin, async (req, res) => {
+  router.put("/admin/settings/season", requirePerm("sitio"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -1088,7 +1170,7 @@ export function createAdminRouter() {
     }
   });
 
-  router.put("/admin/settings/ticker", requireAdmin, async (req, res) => {
+  router.put("/admin/settings/ticker", requirePerm("sitio"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -1106,7 +1188,7 @@ export function createAdminRouter() {
     }
   });
 
-  router.post("/admin/import/shopify", requireAdmin, (req, res) => {
+  router.post("/admin/import/shopify", requirePerm("productos_editar"), (req, res) => {
     try {
       startShopifyImport(
         String(req.body?.url ?? ""),
@@ -1119,11 +1201,11 @@ export function createAdminRouter() {
     }
   });
 
-  router.get("/admin/import/status", requireAdmin, (_req, res) => {
+  router.get("/admin/import/status", requirePerm("productos_editar"), (_req, res) => {
     res.json(getImportStatus());
   });
 
-  router.get("/admin/reports/:format", requireAdmin, async (req, res) => {
+  router.get("/admin/reports/:format", requirePerm("ventas"), async (req, res) => {
     const format = req.params.format;
     if (format !== "xlsx" && format !== "pdf") {
       res.status(404).json({ error: "Formato inválido" });

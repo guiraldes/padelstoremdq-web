@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { products, saleItems, sales } from "../drizzle/schema";
-import { requireAdmin } from "./admin";
+import { requireAdmin, requirePerm } from "./admin";
 import { getOfficialUsdRate } from "./bcra";
 import { getDb } from "./db";
 import { sheetsToXlsx, type XlsxCell } from "./reports";
@@ -49,7 +49,7 @@ function dayRange(dateText: string | undefined, days = 1) {
 export function createPosRouter() {
   const router = Router();
 
-  router.post("/pos/sales", requireAdmin, async (req, res) => {
+  router.post("/pos/sales", requirePerm("caja"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });
@@ -202,7 +202,7 @@ export function createPosRouter() {
     };
   }
 
-  router.get("/pos/sales", requireAdmin, async (req, res) => {
+  router.get("/pos/sales", requirePerm("ventas"), async (req, res) => {
     const days = clampInt(req.query.dias ?? 1, 1, 366);
     const { start, end } = dayRange(String(req.query.fecha ?? ""), days);
     const data = await loadSales(start, end);
@@ -213,7 +213,7 @@ export function createPosRouter() {
     res.json(data);
   });
 
-  router.get("/pos/sales/export.xlsx", requireAdmin, async (req, res) => {
+  router.get("/pos/sales/export.xlsx", requirePerm("ventas"), async (req, res) => {
     const days = clampInt(req.query.dias ?? 1, 1, 366);
     const fecha = String(req.query.fecha ?? "");
     const { start, end } = dayRange(fecha, days);
@@ -285,7 +285,7 @@ export function createPosRouter() {
     );
   });
 
-  router.post("/pos/sales/:id/anular", requireAdmin, async (req, res) => {
+  router.post("/pos/sales/:id/anular", requirePerm("ventas"), async (req, res) => {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: "Base de datos no disponible" });

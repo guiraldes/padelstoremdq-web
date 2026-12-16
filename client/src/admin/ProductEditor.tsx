@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Camera, ImagePlus, Loader2, ScanBarcode, X } from "lucide-react";
 import { beep, CameraScanner, internalCode } from "./scanner";
+import { can } from "./perm";
 import {
   api,
   badges,
@@ -95,6 +96,7 @@ const num = (value: string) => parseNum(value);
 export default function ProductEditor({ product, exchangeRate, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(product));
   const [scanning, setScanning] = useState(false);
+  const showCost = can("costos");
 
   const fromUsd = (priceUsd: number | null, patch: Partial<FormState>) => {
     setForm((prev) => ({
@@ -441,8 +443,9 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                 </select>
               </div>
               <div className="rounded-xl border border-gold/25 bg-gold/5 p-4 sm:col-span-2">
-                <p className="text-[0.68rem] uppercase tracking-[0.2em] text-gold">Costo, margen y precio</p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                <p className="text-[0.68rem] uppercase tracking-[0.2em] text-gold">{showCost ? "Costo, margen y precio" : "Precio"}</p>
+                <div className={`mt-3 grid gap-3 ${showCost ? "sm:grid-cols-4" : "sm:grid-cols-2"}`}>
+                  {showCost ? (<>
                   <div>
                     <label>Costo (USD)</label>
                     <input
@@ -463,6 +466,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                       onChange={(e) => changeMargin(e.target.value)}
                     />
                   </div>
+                  </>) : null}
                   <div>
                     <label>Precio final (USD)</label>
                     <input
@@ -537,7 +541,7 @@ export default function ProductEditor({ product, exchangeRate, onClose, onSaved 
                     </div>
                   );
                 })()}
-                <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50">
+                <p className="mt-2 text-[0.7rem] leading-relaxed text-paper/50" hidden={!showCost}>
                   Fórmula: precio = costo × (1 + % sobre el costo). Ej.: costo US$ 100 + 10% = US$ 110. Si
                   escribís el precio a mano, el % se recalcula solo. Los números se pueden escribir con coma
                   (1.234,50) o con punto. En la tienda se pasa a pesos con el dólar oficial BCRA
