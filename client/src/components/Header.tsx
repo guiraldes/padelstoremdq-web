@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { getPublicSettings } from "@/lib/publicSettings";
 import { Garland, Mistletoe, SantaHat, useSeason } from "./Christmas";
 import { Link, useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, LogOut, Menu, Minus, Plus, Search, ShoppingBag, X, MessageCircle } from "lucide-react";
+import UserMenu from "./UserMenu";
+import { logoutEverywhere, useStaffUser } from "@/lib/staffSession";
 import { useAccount } from "@/context/AccountContext";
 import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } from "@/data/products";
 import { useProducts } from "@/data/catalog";
@@ -68,6 +70,7 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const { count, openCart } = useCart();
   const { customer } = useAccount();
+  const staffUser = useStaffUser();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const ticker = useTicker();
@@ -193,15 +196,7 @@ export default function Header() {
               <MessageCircle className="h-[18px] w-[18px]" />
             </a>
 
-            <Link
-              href="/cuenta"
-              aria-label={customer ? `Mi cuenta (${customer.firstName})` : "Ingresar o crear cuenta"}
-              title={customer ? `Mi cuenta (${customer.firstName})` : "Ingresar o crear cuenta"}
-              className="relative flex h-10 w-10 items-center justify-center text-ivory/80 transition-colors hover:text-gold"
-            >
-              <UserRound className="h-[18px] w-[18px]" />
-              {customer ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-gold" /> : null}
-            </Link>
+            <UserMenu />
 
             <button
               type="button"
@@ -469,6 +464,16 @@ export default function Header() {
             )}
             <ThemeToggle withLabel />
             <CurrencyToggle withLabel />
+            {staffUser || customer ? (
+              <button
+                type="button"
+                onClick={() => void logoutEverywhere()}
+                className="flex items-center justify-between border-b border-ivory/8 py-3.5 text-left text-lg font-semibold text-gold"
+              >
+                <span>Cerrar sesión{staffUser ? ` · ${staffUser.name}` : customer ? ` · ${customer.firstName}` : ""}</span>
+                <LogOut className="h-5 w-5" />
+              </button>
+            ) : null}
             <Link
               href="/ofertas"
               className="mt-4 flex items-center justify-center bg-gold px-4 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-on-gold"
