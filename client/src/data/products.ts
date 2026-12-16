@@ -574,12 +574,21 @@ export const products: Product[] = [
 
 // Catálogo vivo: arranca con la semilla real y, cuando la base responde,
 // se reemplaza por los productos administrados desde el panel.
-let liveProducts: Product[] = products;
+/** Usuario "visitante": ve la tienda en construcción pero sin precios. */
+export const isVisitorMode = () =>
+  typeof window !== "undefined" && (window as unknown as { __PSM_VISITOR__?: boolean }).__PSM_VISITOR__ === true;
+
+const hidePrice = (product: Product): Product =>
+  isVisitorMode()
+    ? { ...product, price: 0, priceUsd: undefined, listPrice: undefined, promoPct: undefined, priceOnRequest: true }
+    : product;
+
+let liveProducts: Product[] = isVisitorMode() ? products.map(hidePrice) : products;
 
 export const getLiveProducts = () => liveProducts;
 
 export function setLiveProducts(next: Product[]) {
-  liveProducts = next.length ? next : products;
+  liveProducts = (next.length ? next : products).map(hidePrice);
 }
 
 export const getBrands = () =>

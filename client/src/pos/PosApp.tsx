@@ -118,6 +118,11 @@ export default function PosApp() {
   const loadSession = useCallback(() => {
     api<{ authenticated: boolean; user: SessionUser | null }>("/admin/session")
       .then((data) => {
+        if (data.user?.permissions.includes("visitante")) {
+          setLoginError("Tu usuario es de visitante: solo puede ver la tienda, no el caja.");
+          setSession("out");
+          return;
+        }
         setCurrentUser(data.user);
         setUser(data.user);
         if (data.user && !data.user.permissions.includes("caja")) {

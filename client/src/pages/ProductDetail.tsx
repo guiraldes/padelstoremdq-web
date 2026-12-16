@@ -38,6 +38,7 @@ import {
   type Product,
   isUsdDisplay,
   displayPrice,
+  isVisitorMode,
 } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { splitColor } from "@shared/colors";
@@ -622,10 +623,12 @@ export default function ProductDetail() {
             {priceOnRequest ? (
               <div>
                 <p className="font-display text-[clamp(2rem,4vw,3rem)] leading-none text-gold">
-                  Consultar precio
+                  {isVisitorMode() ? "Precio al lanzamiento" : "Consultar precio"}
                 </p>
                 <p className="mt-3 text-sm text-ivory/55">
-                  Consultanos por WhatsApp el precio y la disponibilidad actual de este modelo.
+                  {isVisitorMode()
+                    ? "Estás viendo la tienda nueva antes de su apertura. Los precios se publican el día del lanzamiento."
+                    : "Consultanos por WhatsApp el precio y la disponibilidad actual de este modelo."}
                 </p>
               </div>
             ) : (
@@ -1114,7 +1117,7 @@ export default function ProductDetail() {
               <p className="truncate font-mono text-[10px] text-gold/90">{variantSummary}</p>
             ) : null}
             <p className="font-display text-xl text-gold">
-              {priceOnRequest ? "Consultar precio" : formatARS(transfer)}
+              {priceOnRequest ? (isVisitorMode() ? "Precio al lanzamiento" : "Consultar precio") : formatARS(transfer)}
             </p>
           </div>
           {priceOnRequest ? (

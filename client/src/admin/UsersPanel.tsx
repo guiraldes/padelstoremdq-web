@@ -94,7 +94,11 @@ export default function UsersPanel({ notify }: { notify: (text: string, error?: 
       prev
         ? {
             ...prev,
-            permissions: prev.permissions.includes(perm) ? prev.permissions.filter((p) => p !== perm) : [...prev.permissions, perm],
+            permissions: prev.permissions.includes(perm)
+              ? prev.permissions.filter((p) => p !== perm)
+              : perm === "visitante"
+                ? ["visitante"]
+                : [...prev.permissions.filter((p) => p !== "visitante"), perm],
           }
         : prev,
     );
@@ -262,7 +266,7 @@ export default function UsersPanel({ notify }: { notify: (text: string, error?: 
                 })}
               </div>
               <p className="mt-3 text-xs text-paper/45">
-                Cualquier usuario puede ver los productos, consultar precios en la caja y ver el sitio en construcción.
+                Cualquier usuario (salvo los visitantes) puede ver los productos, consultar precios en la caja y ver el sitio en construcción. Los visitantes entran por la pantalla "Nos estamos renovando" con su usuario y ven la tienda sin precios.
               </p>
             </div>
             <div className="flex justify-end gap-2 border-t border-line px-5 py-3">

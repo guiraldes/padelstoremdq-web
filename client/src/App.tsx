@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from "react";
+import VisitorBanner from "./components/VisitorBanner";
 import { ChristmasTree, SantaSleigh, Snowfall } from "./components/Christmas";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -75,6 +76,7 @@ function App() {
             <Toaster />
             <ScrollToTop />
             <div className="flex min-h-screen flex-col">
+              <VisitorBanner />
               <Header />
               <main className="flex-1">
                 <Router />

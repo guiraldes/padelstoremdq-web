@@ -7,6 +7,7 @@ import {
   getStaffByUsername,
   passwordStamp,
   PERMISSIONS,
+  isVisitor,
   toSessionUser,
   verifyPassword,
   type Permission,
@@ -190,7 +191,7 @@ const OWNER = (): SessionUser => ({
   username: adminUser(),
   name: "Dueño",
   owner: true,
-  permissions: [...PERMISSIONS],
+  permissions: PERMISSIONS.filter((p) => p !== "visitante"),
 });
 
 /** Usuario de la sesión (dueño o empleado activo), o null. */
@@ -283,6 +284,10 @@ export function requireAdmin(req: Request, res: Response, next: () => void) {
   void sessionUser(req).then((user) => {
     if (!user) {
       res.status(401).json({ error: "No autorizado" });
+      return;
+    }
+    if (isVisitor(user)) {
+      res.status(403).json({ error: "Tu usuario es de visitante: solo puede ver la tienda" });
       return;
     }
     (req as unknown as { psmUser: SessionUser }).psmUser = user;
@@ -703,9 +708,29 @@ export function createAdminRouter() {
     }
   });
 
-  router.get("/public/catalog", async (_req, res) => {
+  router.get("/public/catalog", async (req, res) => {
     try {
+      const user = await sessionUser(req);
+      const launch = await readLaunch();
+      // Con el sitio en construcción, el catálogo es solo para usuarios con sesión.
+      if (launch.enabled && !user) {
+        res.status(403).json({ error: "Sitio en construcción" });
+        return;
+      }
       const catalog = await publicCatalog();
+      // Visitantes: ven la tienda sin precios.
+      if (isVisitor(user)) {
+        catalog.products = catalog.products.map((p) => ({
+          ...p,
+          price: 0,
+          priceUsd: undefined,
+          listPrice: undefined,
+          promoPct: undefined,
+          priceOnRequest: true,
+        }));
+        res.set("Cache-Control", "no-store").json({ ...catalog, pricesHidden: true });
+        return;
+      }
       res.set("Cache-Control", "no-cache").json(catalog);
     } catch (error) {
       console.error("[catalog] failed", error);

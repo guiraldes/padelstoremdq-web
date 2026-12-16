@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   "interesados",
   "sitio",
   "usuarios",
+  "visitante",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -73,5 +74,9 @@ export async function getStaffByUsername(username: string): Promise<StaffRow | n
 export const passwordStamp = (row: StaffRow) => row.passwordHash.slice(-12);
 
 export function toSessionUser(row: StaffRow): SessionUser {
-  return { id: row.id, username: row.username, name: row.name, owner: false, permissions: cleanPermissions(row.permissions) };
+  const permissions = cleanPermissions(row.permissions);
+  // Un visitante solo mira la tienda: ningún otro permiso se aplica.
+  return { id: row.id, username: row.username, name: row.name, owner: false, permissions: permissions.includes("visitante") ? ["visitante"] : permissions };
 }
+
+export const isVisitor = (user: SessionUser | null) => Boolean(user?.permissions.includes("visitante"));

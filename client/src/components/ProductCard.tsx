@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { isVisitorMode } from "@/data/products";
 import { GiftBow } from "./Christmas";
 import { Plus, ArrowRight, ArrowUpRight, BellRing, ChevronLeft, ChevronRight } from "lucide-react";
 import StockAlertDialog from "@/components/StockAlertDialog";
@@ -34,7 +35,8 @@ export default function ProductCard({ product }: { product: Product }) {
   const hasMultiple = gallery.length > 1;
   const priceOnRequest = Boolean(product.priceOnRequest);
   const soldOut = !priceOnRequest && product.stock === 0;
-  const badge = priceOnRequest ? "Consultar" : soldOut ? "Sin stock" : product.badge;
+  const visitor = isVisitorMode();
+  const badge = visitor ? product.badge : priceOnRequest ? "Consultar" : soldOut ? "Sin stock" : product.badge;
   const inquiry = whatsappLink(
     `Hola, me interesa la ${product.name}. ¿Me pasás precio y disponibilidad?`,
   );
@@ -202,10 +204,10 @@ export default function ProductCard({ product }: { product: Product }) {
           {priceOnRequest ? (
             <>
               <p className="font-display text-xl leading-none text-ivory sm:text-2xl">
-                Consultar precio
+                {visitor ? "Precio al lanzamiento" : "Consultar precio"}
               </p>
               <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/45 sm:text-[10px]">
-                precio y disponibilidad
+                {visitor ? "vista previa" : "precio y disponibilidad"}
               </p>
               <a
                 href={inquiry}

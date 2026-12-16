@@ -43,6 +43,11 @@ export default function AdminApp() {
   const loadSession = useCallback(() => {
     api<{ authenticated: boolean; user: SessionUser | null }>("/admin/session")
       .then((data) => {
+        if (data.user?.permissions.includes("visitante")) {
+          setLoginError("Tu usuario es de visitante: solo puede ver la tienda, no el panel.");
+          setSession("out");
+          return;
+        }
         setCurrentUser(data.user);
         setUser(data.user);
         setSession(data.authenticated ? "in" : "out");
