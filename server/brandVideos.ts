@@ -15,8 +15,8 @@ type BrandFeed = { brand: string; channelUrl: string | null; videos: Video[]; pi
 
 /** Marcas y canales oficiales posibles (se prueba en orden). */
 const BRANDS: { brand: string; id?: string; handles: string[] }[] = [
-  { brand: "Bullpadel", id: "UC4NUftvi_f831RxszfJ5tgg", handles: ["@bullpadel"] },
-  { brand: "Nox", handles: ["@NoxPadelOfficial", "@noxpadelofficial"] },
+  { brand: "Bullpadel", handles: ["user/bullpadel", "c/bullpadel", "c/Bullpadel", "@bullpadel"] },
+  { brand: "Nox", handles: ["user/noxpadel", "c/NoxPadel", "c/NoxPadelOfficial", "user/NoxPadelOfficial", "c/NOX", "@NoxPadelOfficial"] },
   { brand: "Adidas", handles: ["user/adidaspadel", "c/adidaspadel"] },
   { brand: "Siux", handles: ["c/SiuxPadel", "@SiuxPadel"] },
 ];
