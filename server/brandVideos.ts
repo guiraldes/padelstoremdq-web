@@ -14,10 +14,10 @@ type Video = { id: string; title: string; published: string };
 type BrandFeed = { brand: string; channelUrl: string | null; videos: Video[]; pinned: string | null; error?: string };
 
 /** Marcas y canales oficiales posibles (se prueba en orden). */
-const BRANDS: { brand: string; handles: string[] }[] = [
-  { brand: "Bullpadel", handles: ["@bullpadel"] },
-  { brand: "Nox", handles: ["@NoxPadelOfficial", "@NoxPadel"] },
-  { brand: "Adidas", handles: ["@adidaspadel", "@adidaspadeloficial", "c/adidaspadel"] },
+const BRANDS: { brand: string; id?: string; handles: string[] }[] = [
+  { brand: "Bullpadel", id: "UC4NUftvi_f831RxszfJ5tgg", handles: ["@bullpadel"] },
+  { brand: "Nox", handles: ["@NoxPadelOfficial", "@noxpadelofficial"] },
+  { brand: "Adidas", handles: ["user/adidaspadel", "c/adidaspadel"] },
   { brand: "Siux", handles: ["c/SiuxPadel", "@SiuxPadel"] },
 ];
 
@@ -25,22 +25,28 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const SEASON = /(2027|2026|colecci[oó]n|collection|presenta|nueva|new|launch|lanzamiento|campa[ñn]a|campaign|pro ?line|pure padel)/i;
 
 async function resolveChannel(handles: string[]) {
+  const problems: string[] = [];
   for (const h of handles) {
     const url = `https://www.youtube.com/${h}`;
     try {
-      const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "es-AR,es;q=0.9" } });
-      if (!r.ok) continue;
+      const r = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "es-AR,es;q=0.9", Cookie: "CONSENT=YES+1" } });
+      if (!r.ok) {
+        problems.push(`${h}: ${r.status}`);
+        continue;
+      }
       const html = await r.text();
       const m =
-        html.match(/<meta itemprop="identifier" content="(UC[\w-]{22})"/) ||
+        html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/) ||
         html.match(/"externalId":"(UC[\w-]{22})"/) ||
-        html.match(/channel_id=(UC[\w-]{22})/);
-      if (m) return { id: m[1], url };
-    } catch {
-      /* probar el siguiente */
+        html.match(/<meta itemprop="identifier" content="(UC[\w-]{22})"/) ||
+        html.match(/"browseId":"(UC[\w-]{22})"/);
+      if (m) return { id: m[1], url, problems };
+      problems.push(`${h}: sin id`);
+    } catch (error) {
+      problems.push(`${h}: ${(error as Error).message}`);
     }
   }
-  return null;
+  return { id: null, url: null, problems };
 }
 
 const decode = (s: string) =>
@@ -85,13 +91,13 @@ async function feeds(fresh = false) {
   if (!fresh && cache && Date.now() - cache.at < 6 * 3600_000) return cache.data;
   loading ??= (async () => {
     const data = await Promise.all(
-      BRANDS.map(async ({ brand, handles }) => {
+      BRANDS.map(async ({ brand, id, handles }) => {
         try {
-          const ch = await resolveChannel(handles);
-          if (!ch) return { brand, channelUrl: null, videos: [] as Video[], error: "canal no encontrado" };
+          const ch = id ? { id, url: `https://www.youtube.com/${handles[0]}`, problems: [] as string[] } : await resolveChannel(handles);
+          if (!ch.id) return { brand, channelUrl: null, videos: [] as Video[], error: `canal no encontrado (${ch.problems.join(", ")})` };
           const all = await readFeed(ch.id);
           const season = all.filter((v) => SEASON.test(v.title));
-          return { brand, channelUrl: ch.url, videos: (season.length ? season : all).slice(0, 6) };
+          return { brand, channelUrl: ch.url, videos: (season.length ? season : all).slice(0, 6), error: all.length ? undefined : `feed vacío (${ch.id})` };
         } catch (error) {
           return { brand, channelUrl: null, videos: [] as Video[], error: (error as Error).message };
         }
