@@ -16,6 +16,7 @@ import { migrateImagesToBucket } from "../migrateImagesToBucket";
 import { serveStatic, setupVite } from "./vite";
 import { installComingSoon } from "../comingSoon";
 import { createStaffRouter } from "../staffRouter";
+import { brandVideos, createBrandVideosRouter } from "../brandVideos";
 
 // Un error suelto en una consulta no debe tirar abajo toda la tienda.
 process.on("unhandledRejection", (error) => {
@@ -36,6 +37,8 @@ async function startServer() {
   installComingSoon(app);
   app.use("/api", createAdminRouter());
   app.use("/api", createStaffRouter());
+  app.use("/api", createBrandVideosRouter());
+  setTimeout(() => void brandVideos().catch(() => undefined), 5000);
   app.use("/api", createPosRouter());
   app.use("/api", createStockAlertsRouter());
   app.use("/api", createStockCountsRouter());

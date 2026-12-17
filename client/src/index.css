@@ -583,3 +583,19 @@ html[data-theme="light"] .xmas-floor { opacity: 0.1; }
 @media (prefers-reduced-motion: reduce) {
   .xmas-bulb, .xmas-sway, .xmas-twinkle, .xmas-star-pulse, .xmas-bow { animation: none !important; }
 }
+
+/* Página de temporada: banner tipo video */
+.season-reel { opacity: 0; animation: season-reel 24s linear infinite; }
+@keyframes season-reel {
+  0% { opacity: 0; transform: scale(1.02); }
+  4% { opacity: 0.85; }
+  25% { opacity: 0.85; }
+  29% { opacity: 0; transform: scale(1.14) translateX(-2%); }
+  100% { opacity: 0; }
+}
+.season-progress { animation: season-progress 6s linear infinite; }
+@keyframes season-progress { from { width: 0; } to { width: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .season-reel:first-child { opacity: 0.85; }
+  .season-reel, .season-progress { animation: none; }
+}

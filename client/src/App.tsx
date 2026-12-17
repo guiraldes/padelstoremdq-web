@@ -18,6 +18,7 @@ import Home from "./pages/Home";
 const Shop = lazy(() => import("./pages/Shop"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
 const Offers = lazy(() => import("./pages/Offers"));
+const Season = lazy(() => import("./pages/Season"));
 const Advisor = lazy(() => import("./pages/Advisor"));
 const About = lazy(() => import("./pages/About"));
 const Contact = lazy(() => import("./pages/Contact"));
@@ -58,6 +59,7 @@ function Router() {
         <Route path="/nosotros" component={About} />
         <Route path="/contacto" component={Contact} />
         <Route path="/cuenta" component={Account} />
+        <Route path="/temporada" component={Season} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>

@@ -8,6 +8,7 @@ import { can, setCurrentUser, type Permission, type SessionUser } from "./perm";
 import ReportsPanel from "./ReportsPanel";
 import SitePanel from "./SitePanel";
 import SeasonPanel from "./SeasonPanel";
+import SeasonVideosPanel from "./SeasonVideosPanel";
 import LaunchPanel from "./LaunchPanel";
 import StockAlertsPanel from "./StockAlertsPanel";
 import CustomersPanel from "./CustomersPanel";
@@ -221,6 +222,7 @@ export default function AdminApp() {
           <>
             <LaunchPanel notify={notify} />
             <SeasonPanel notify={notify} />
+            <SeasonVideosPanel notify={notify} />
             <SitePanel notify={notify} />
             {can("productos_editar") ? <ImportPanel notify={notify} onDone={loadProducts} /> : null}
           </>
