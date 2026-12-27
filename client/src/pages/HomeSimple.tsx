@@ -15,6 +15,7 @@ import {
 } from "@/data/products";
 import { useProducts } from "@/data/catalog";
 import { useCart } from "@/context/CartContext";
+import TrimmedImage from "@/components/TrimmedImage";
 import SearchOverlay from "@/components/SearchOverlay";
 
 /**
@@ -80,7 +81,7 @@ function RacketCard({ product, big = false }: { product: Product; big?: boolean 
           big ? "h-[250px] w-[40%] lg:h-[340px] lg:w-full" : "h-[170px] w-full sm:h-[236px] sm:w-[42%]"
         }`}
       >
-        <img
+        <TrimmedImage
           src={product.image}
           alt={product.name}
           fetchPriority={big ? "high" : undefined}
