@@ -157,6 +157,22 @@ export default function Header() {
         <Garland active={season.active && season.lights && !simpleHome} />
         <Mistletoe active={season.active && season.mistletoe && !simpleHome} />
         <div className="container flex h-[74px] items-center justify-between gap-4 sm:gap-6">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3.5">
+          {/* Logo original ovalado: queda siempre a la vista porque el encabezado es fijo. */}
+          <Link
+            href="/"
+            aria-label="Padel Store MDQ, inicio"
+            className={`flex shrink-0 items-center justify-center ${isDark ? "" : "rounded-full bg-[#0a0a0b] p-1.5"}`}
+          >
+            <img
+              src="/img/padelstoremdq-emblema.webp"
+              alt="Logo de Padel Store MDQ"
+              width={318}
+              height={288}
+              decoding="async"
+              className={`w-auto object-contain ${isDark ? "h-11 sm:h-14 xl:h-[60px]" : "h-9 sm:h-11"}`}
+            />
+          </Link>
           <Link
             href="/"
             className="group relative flex shrink-0 items-center py-1"
@@ -169,7 +185,7 @@ export default function Header() {
               height={328}
               decoding="async"
               fetchPriority="high"
-              className={`h-10 w-auto max-w-[180px] object-contain transition-all duration-300 group-hover:scale-[1.03] sm:h-11 sm:max-w-[210px] md:h-12 md:max-w-[235px] ${
+              className={`h-auto w-[112px] min-[400px]:w-[128px] object-contain transition-all duration-300 group-hover:scale-[1.03] sm:h-11 sm:w-auto sm:max-w-[210px] md:h-12 md:max-w-[235px] ${
                 isDark
                   ? "drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] drop-shadow-[0_0_10px_rgba(212,175,55,0.24)]"
                   : "drop-shadow-[0_2px_5px_rgba(12,12,15,0.28)] drop-shadow-[0_1px_1.5px_rgba(12,12,15,0.22)]"
@@ -177,11 +193,15 @@ export default function Header() {
             />
             <SantaHat active={season.active} />
           </Link>
+          </div>
 
 
           <div className="flex items-center gap-1 sm:gap-2">
             <CurrencyToggle className="hidden sm:flex" />
-            <ThemeToggle />
+            {/* En el celular, el cambio de fondo está en el menú. */}
+            <span className="hidden sm:contents">
+              <ThemeToggle />
+            </span>
 
             <button
               type="button"
@@ -210,7 +230,7 @@ export default function Header() {
               aria-label={`Abrir carrito, ${count} productos`}
               className="relative flex h-10 items-center gap-2 pl-2 pr-1 text-ivory/90 transition-colors hover:text-gold"
             >
-              <ShoppingBag className="h-[18px] w-[18px]" />
+              <ShoppingBag className="h-[18px] w-[18px] shrink-0" />
               <span className="flex h-5 min-w-5 items-center justify-center bg-gold px-1 font-mono text-[10px] font-bold text-on-gold">
                 {count}
               </span>
