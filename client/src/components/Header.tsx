@@ -10,6 +10,7 @@ import { categories, hasTag, subcategories, whatsappLink, type CategorySlug } fr
 import { useProducts } from "@/data/catalog";
 import { useCart } from "@/context/CartContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useHomeView } from "@/lib/homeView";
 import SearchOverlay from "./SearchOverlay";
 import ThemeToggle from "./ThemeToggle";
 import CurrencyToggle from "./CurrencyToggle";
@@ -75,6 +76,9 @@ export default function Header() {
   const isDark = theme === "dark";
   const ticker = useTicker();
   const season = useSeason();
+  const homeView = useHomeView();
+  /** En el inicio simple la cinta queda quieta y no hay guirnaldas colgando. */
+  const simpleHome = location === "/" && homeView === "simple";
   const products = useProducts();
   /** Submenú abierto en el menú del celular (por ejemplo, Zapatillas). */
   const [subMenu, setSubMenu] = useState<CategorySlug | null>(null);
@@ -128,7 +132,9 @@ export default function Header() {
 
   return (
     <>
-      {ticker.length ? (
+      {ticker.length && simpleHome ? (
+        <p className="bg-gold px-4 py-2 text-center text-sm font-bold leading-snug text-on-gold">{ticker[0]}</p>
+      ) : ticker.length ? (
       <div className="relative z-50 overflow-hidden border-b border-ivory/10 bg-ink text-[10px] uppercase tracking-[0.2em] text-gold/90">
         <div className="flex w-max animate-marquee items-center gap-10 py-2 pl-4">
           {[...ticker, ...ticker, ...ticker, ...ticker].map((item, i) => (
@@ -148,8 +154,8 @@ export default function Header() {
             : "border-transparent bg-ink/70 backdrop-blur-md"
         }`}
       >
-        <Garland active={season.active && season.lights} />
-        <Mistletoe active={season.active && season.mistletoe} />
+        <Garland active={season.active && season.lights && !simpleHome} />
+        <Mistletoe active={season.active && season.mistletoe && !simpleHome} />
         <div className="container flex h-[74px] items-center justify-between gap-4 sm:gap-6">
           <Link
             href="/"

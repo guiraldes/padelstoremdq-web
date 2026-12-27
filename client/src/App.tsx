@@ -13,8 +13,11 @@ import Header from "./components/Header";
 import Footer from "./components/Footer";
 import CartDrawer from "./components/CartDrawer";
 import WhatsAppFab from "./components/WhatsAppFab";
+import HomeViewSwitch from "./components/HomeViewSwitch";
+import { useHomeView } from "./lib/homeView";
 import Home from "./pages/Home";
 
+const HomeSimple = lazy(() => import("./pages/HomeSimple"));
 const Shop = lazy(() => import("./pages/Shop"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
 const Offers = lazy(() => import("./pages/Offers"));
@@ -45,11 +48,30 @@ function PageFallback() {
   );
 }
 
+/** Inicio: la página pro es la entrada; la simple es opcional. */
+function HomePage() {
+  return useHomeView() === "simple" ? <HomeSimple /> : <Home />;
+}
+
+/** Decoración de temporada: la página simple va sin nada que tape los productos. */
+function SeasonDecor() {
+  const [location] = useLocation();
+  const view = useHomeView();
+  if (location === "/" && view === "simple") return null;
+  return (
+    <>
+      <Snowfall />
+      <SantaSleigh />
+      <ChristmasTree />
+    </>
+  );
+}
+
 function Router() {
   return (
     <Suspense fallback={<PageFallback />}>
       <Switch>
-        <Route path="/" component={Home} />
+        <Route path="/" component={HomePage} />
         <Route path="/tienda" component={Shop} />
         <Route path="/tienda/:categoria" component={Shop} />
         <Route path="/producto/:slug" component={ProductDetail} />
@@ -79,6 +101,7 @@ function App() {
             <ScrollToTop />
             <div className="flex min-h-screen flex-col">
               <VisitorBanner />
+              <HomeViewSwitch />
               <Header />
               <main className="flex-1">
                 <Router />
@@ -86,9 +109,7 @@ function App() {
               <Footer />
               <CartDrawer />
               <WhatsAppFab />
-              <Snowfall />
-              <SantaSleigh />
-              <ChristmasTree />
+              <SeasonDecor />
             </div>
           </CartProvider>
           </AccountProvider>
